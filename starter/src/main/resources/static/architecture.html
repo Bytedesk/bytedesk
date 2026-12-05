@@ -1014,8 +1014,9 @@
                                 <rect x="522" y="620" width="180" height="78" rx="16" fill="url(#dataNode)"/>
                                 <rect x="737" y="620" width="180" height="78" rx="16" fill="url(#fileNode)"/>
                             </g>
-                            <text x="182" y="652" text-anchor="middle" font-size="20" font-weight="700" fill="#ffffff">MySQL</text>
-                            <text x="182" y="676" text-anchor="middle" font-size="13" fill="#eef2ff">事务数据 / 组织 / 配置</text>
+                            <text x="182" y="646" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">MySQL / PostgreSQL</text>
+                            <text x="182" y="666" text-anchor="middle" font-size="12" fill="#eef2ff">Oracle / Kingbase 人大金仓</text>
+                            <text x="182" y="684" text-anchor="middle" font-size="12" fill="#eef2ff">事务数据 / 组织 / 配置</text>
                             <text x="397" y="652" text-anchor="middle" font-size="20" font-weight="700" fill="#ffffff">Redis</text>
                             <text x="397" y="676" text-anchor="middle" font-size="13" fill="#eef2ff">缓存 / 会话状态共享</text>
                             <text x="612" y="652" text-anchor="middle" font-size="20" font-weight="700" fill="#ffffff">ElasticSearch</text>
@@ -1057,7 +1058,7 @@
                         <div class="deployment-spec-tags">
                             <span>节点 1：Nginx / WAF / 反向代理</span>
                             <span>节点 2：应用实例 A + 应用实例 B</span>
-                            <span>节点 3：MySQL + Redis + Artemis + MinIO</span>
+                            <span>节点 3：MySQL/PostgreSQL/Kingbase + Redis + Artemis + MinIO</span>
                         </div>
                         <div class="deployment-spec-points" style="margin-top: 12px;">
                             <span>适合初期生产</span>
@@ -1073,7 +1074,7 @@
                             <span>节点 2：应用实例 A</span>
                             <span>节点 3：应用实例 B</span>
                             <span>节点 4：Artemis / RabbitMQ</span>
-                            <span>节点 5：MySQL + Redis + ElasticSearch + MinIO</span>
+                            <span>节点 5：MySQL/PostgreSQL/Kingbase + Redis + ElasticSearch + MinIO</span>
                         </div>
                         <div class="deployment-spec-points" style="margin-top: 12px;">
                             <span>更适合正式商用</span>
@@ -1512,7 +1513,11 @@
                     <div style="display: flex; gap: 15px; justify-content: center; flex-wrap: wrap;">
                         <div style="background: rgba(52, 152, 219, 0.3); border: 2px solid rgba(52, 152, 219, 0.6); border-radius: 8px; padding: 20px 35px; text-align: center;">
                             <h4 style="color: #fff; margin: 0; font-size: 18px;">MySQL</h4>
-                            <div style="color: rgba(255,255,255,0.8); font-size: 12px; margin-top: 5px;">关系数据库</div>
+                            <div style="color: rgba(255,255,255,0.8); font-size: 12px; margin-top: 5px;">关系数据库（主）</div>
+                        </div>
+                        <div style="background: rgba(52, 152, 219, 0.3); border: 2px solid rgba(52, 152, 219, 0.6); border-radius: 8px; padding: 20px 35px; text-align: center;">
+                            <h4 style="color: #fff; margin: 0; font-size: 18px;">PostgreSQL / Oracle / Kingbase</h4>
+                            <div style="color: rgba(255,255,255,0.8); font-size: 12px; margin-top: 5px;">兼容关系数据库（含 H2 测试、人大金仓等国产库）</div>
                         </div>
                         <div style="background: rgba(231, 76, 60, 0.3); border: 2px solid rgba(231, 76, 60, 0.6); border-radius: 8px; padding: 20px 35px; text-align: center;">
                             <h4 style="color: #fff; margin: 0; font-size: 18px;">Redis</h4>
@@ -1599,7 +1604,7 @@
                         </div>
                         <div>
                             <h4 style="color: #3498db; margin-bottom: 8px;">💾 数据存储层</h4>
-                            <p style="color: #666; line-height: 1.6; margin: 0;">多样化的数据存储方案，包含MySQL、Redis、ElasticSearch、MinIO、ArtemisMQ、MongoDB等，满足不同业务需求</p>
+                            <p style="color: #666; line-height: 1.6; margin: 0;">多样化的数据存储方案，包含MySQL、PostgreSQL、Oracle、Kingbase人大金仓、H2等关系数据库，以及Redis、ElasticSearch、MinIO、ArtemisMQ、MongoDB等，满足不同业务需求</p>
                         </div>
                         <div>
                             <h4 style="color: #3498db; margin-bottom: 8px;">🎯 智能路由</h4>
@@ -1639,7 +1644,7 @@
                     <div class="module parent-module">
                         <div class="module-title" lang="en">Parent POM (im)</div>
                         <div class="module-title" lang="zh">父级 POM (im)</div>
-                        <div class="submodule">Spring Boot 4.1.0</div>
+                        <div class="submodule">Spring Boot 4.2.0</div>
                         <div class="submodule">Java 21</div>
                         <div class="submodule" lang="en">Manages all modules</div>
                         <div class="submodule" lang="zh">管理所有模块</div>
@@ -2583,7 +2588,7 @@
                 <li>
                     <strong lang="en">Framework:</strong>
                     <strong lang="zh">框架:</strong>
-                    <span>Spring Boot 4.1.0</span>
+                    <span>Spring Boot 4.2.0</span>
                 </li>
                 <li>
                     <strong lang="en">Web Server:</strong>
@@ -2594,7 +2599,8 @@
                 <li>
                     <strong lang="en">Database Support:</strong>
                     <strong lang="zh">数据库支持:</strong>
-                    <span>MySQL, PostgreSQL, H2, Oracle</span>
+                    <span lang="en">MySQL, PostgreSQL, Oracle, Kingbase, H2</span>
+                    <span lang="zh">MySQL、PostgreSQL、Oracle、Kingbase 人大金仓、H2</span>
                 </li>
                 <li>
                     <strong lang="en">Caching:</strong>

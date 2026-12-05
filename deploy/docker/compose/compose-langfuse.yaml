@@ -1,0 +1,134 @@
+# Langfuse 自托管（可选组件，关键字：langfuse / langfuse-standalone；规划 2026-11-30 §4.1，Q4/Q9）
+# 启动方式：./start.sh postgresql minio langfuse（复用模式）或 ./start.sh langfuse-standalone（自动选 postgresql + minio）
+# 也可单独（在 deploy/docker 目录）：docker compose --env-file .env -f compose/compose-langfuse.yaml up -d
+#
+# 说明：
+# - 本文件 = web + worker + ClickHouse，两种模式共用；ClickHouse 为 Langfuse 专有存储，不可复用。
+# - PostgreSQL / Redis / MinIO 均复用仓库已有的 compose-postgresql / compose-redis / compose-minio
+#   （服务名 bytedesk-postgresql / redis-bytedesk / minio-bytedesk），不另建独立存储容器；
+#   连接参数由 start.sh 从 .env 已有的 POSTGRES_*/REDIS_PASSWORD 派生。
+# - 与"一镜像一文件"惯例的差异：web/worker/ClickHouse 同属 Langfuse 栈且共享配置，合并在一个文件中。
+# - 密钥（SALT / ENCRYPTION_KEY / NEXTAUTH_SECRET 等）由管理员按 readme.langfuse.md 生成并写入受保护的 .env，
+#   本文件不内置任何实际密钥，缺项时服务无法启动（不会静默退化为不安全默认值）。
+# - 默认仅 loopback：web 127.0.0.1:13010；ClickHouse 不发布到宿主机。
+services:
+  langfuse-web:
+    image: langfuse/langfuse:${LANGFUSE_IMAGE_TAG:-4}
+    container_name: langfuse-web
+    restart: unless-stopped
+    environment:
+      # 复用已有 bytedesk-postgresql，但 Langfuse 使用独立 database（见 readme.langfuse.md）
+      DATABASE_URL: ${LANGFUSE_DATABASE_URL:?LANGFUSE_DATABASE_URL is required, see readme.langfuse.md}
+      # 安全密钥，必须由管理员生成（openssl rand -hex N）
+      SALT: ${LANGFUSE_SALT:?LANGFUSE_SALT is required, see readme.langfuse.md}
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:?LANGFUSE_ENCRYPTION_KEY is required, see readme.langfuse.md}
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:?LANGFUSE_NEXTAUTH_SECRET is required, see readme.langfuse.md}
+      NEXTAUTH_URL: ${LANGFUSE_NEXTAUTH_URL:-http://127.0.0.1:13010}
+      # Redis（复用 redis-bytedesk；BullMQ 硬性要求 --maxmemory-policy noeviction，见 readme.langfuse.md）
+      REDIS_HOST: ${LANGFUSE_REDIS_HOST:-redis-bytedesk}
+      REDIS_PORT: ${LANGFUSE_REDIS_PORT:-6379}
+      REDIS_AUTH: ${LANGFUSE_REDIS_PASSWORD:-}
+      REDIS_DB: ${LANGFUSE_REDIS_DB:-1}
+      # ClickHouse
+      CLICKHOUSE_URL: http://langfuse-clickhouse:8123
+      CLICKHOUSE_USER: ${LANGFUSE_CLICKHOUSE_USER:-clickhouse}
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:?LANGFUSE_CLICKHOUSE_PASSWORD is required, see readme.langfuse.md}
+      # S3 / MinIO：复用 minio-bytedesk（必须使用仅限 langfuse bucket 的受限 access key，不得用 root）
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: ${LANGFUSE_S3_BUCKET:-langfuse}
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: ${LANGFUSE_S3_BUCKET:-langfuse}
+      LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+      LANGFUSE_S3_BATCH_EXPORT_BUCKET: ${LANGFUSE_S3_BUCKET:-langfuse}
+      LANGFUSE_S3_BATCH_EXPORT_PREFIX: batch-export/
+      LANGFUSE_S3_ENDPOINT: ${LANGFUSE_S3_ENDPOINT:-http://minio-bytedesk:9000}
+      LANGFUSE_S3_ACCESS_KEY_ID: ${LANGFUSE_S3_ACCESS_KEY_ID:?LANGFUSE_S3_ACCESS_KEY_ID is required, see readme.langfuse.md}
+      LANGFUSE_S3_SECRET_ACCESS_KEY: ${LANGFUSE_S3_SECRET_ACCESS_KEY:?LANGFUSE_S3_SECRET_ACCESS_KEY is required, see readme.langfuse.md}
+      LANGFUSE_S3_REGION: auto
+      LANGFUSE_S3_FORCE_PATH_STYLE: "true"
+      TZ: UTC
+    ports:
+      - "${LANGFUSE_WEB_HOST:-127.0.0.1}:${LANGFUSE_WEB_PORT:-13010}:3000"
+    depends_on:
+      langfuse-clickhouse:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:3000/api/public/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+    networks:
+      - bytedesk-network
+
+  langfuse-worker:
+    image: langfuse/langfuse-worker:${LANGFUSE_IMAGE_TAG:-4}
+    container_name: langfuse-worker
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${LANGFUSE_DATABASE_URL:?LANGFUSE_DATABASE_URL is required, see readme.langfuse.md}
+      SALT: ${LANGFUSE_SALT:?LANGFUSE_SALT is required, see readme.langfuse.md}
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:?LANGFUSE_ENCRYPTION_KEY is required, see readme.langfuse.md}
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:?LANGFUSE_NEXTAUTH_SECRET is required, see readme.langfuse.md}
+      REDIS_HOST: ${LANGFUSE_REDIS_HOST:-redis-bytedesk}
+      REDIS_PORT: ${LANGFUSE_REDIS_PORT:-6379}
+      REDIS_AUTH: ${LANGFUSE_REDIS_PASSWORD:-}
+      REDIS_DB: ${LANGFUSE_REDIS_DB:-1}
+      CLICKHOUSE_URL: http://langfuse-clickhouse:8123
+      CLICKHOUSE_USER: ${LANGFUSE_CLICKHOUSE_USER:-clickhouse}
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:?LANGFUSE_CLICKHOUSE_PASSWORD is required, see readme.langfuse.md}
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: ${LANGFUSE_S3_BUCKET:-langfuse}
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: ${LANGFUSE_S3_BUCKET:-langfuse}
+      LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+      LANGFUSE_S3_BATCH_EXPORT_BUCKET: ${LANGFUSE_S3_BUCKET:-langfuse}
+      LANGFUSE_S3_BATCH_EXPORT_PREFIX: batch-export/
+      LANGFUSE_S3_ENDPOINT: ${LANGFUSE_S3_ENDPOINT:-http://minio-bytedesk:9000}
+      LANGFUSE_S3_ACCESS_KEY_ID: ${LANGFUSE_S3_ACCESS_KEY_ID:?LANGFUSE_S3_ACCESS_KEY_ID is required, see readme.langfuse.md}
+      LANGFUSE_S3_SECRET_ACCESS_KEY: ${LANGFUSE_S3_SECRET_ACCESS_KEY:?LANGFUSE_S3_SECRET_ACCESS_KEY is required, see readme.langfuse.md}
+      LANGFUSE_S3_REGION: auto
+      LANGFUSE_S3_FORCE_PATH_STYLE: "true"
+      TZ: UTC
+    depends_on:
+      langfuse-clickhouse:
+        condition: service_healthy
+    healthcheck:
+      # worker 进程存在性检查（镜像内 node 进程），不以 docker restart 返回成功替代就绪
+      test: ["CMD-SHELL", "pgrep -f 'worker' >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    networks:
+      - bytedesk-network
+
+  langfuse-clickhouse:
+    # Langfuse 专有 OLAP 存储，不可复用；固定官方推荐的 26.3.x 系列
+    image: clickhouse/clickhouse-server:26.3
+    container_name: langfuse-clickhouse
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: ${LANGFUSE_CLICKHOUSE_USER:-clickhouse}
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:?LANGFUSE_CLICKHOUSE_PASSWORD is required, see readme.langfuse.md}
+      TZ: UTC
+    volumes:
+      - langfuse_clickhouse_data:/var/lib/clickhouse
+      - langfuse_clickhouse_logs:/var/log/clickhouse-server
+    # 不发布到宿主机：仅 bytedesk-network 内的 web/worker 访问
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8123/ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - bytedesk-network
+
+volumes:
+  langfuse_clickhouse_data:
+    name: bytedesk_langfuse_clickhouse_data
+  langfuse_clickhouse_logs:
+    name: bytedesk_langfuse_clickhouse_logs
+
+networks:
+  bytedesk-network:
+    driver: bridge

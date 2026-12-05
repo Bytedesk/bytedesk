@@ -17,7 +17,7 @@ cd bytedesk/deploy/docker
 # configure environment variables (adjust passwords/keys as needed)
 cp .env.example .env
 
-# start the default full stack (mysql + artemis + redis + elasticsearch + bytedesk app)
+# start the default full stack (postgresql + artemis + redis + elasticsearch + bytedesk app)
 ./start.sh
 
 # visit http://127.0.0.1:9003, default account admin@email.com / admin
@@ -41,10 +41,13 @@ cp .env.example .env
 ./start.sh middleware
 ./stop.sh middleware down
 
-# switch database / message queue (choose 1 db, 1 mq)
+# switch database / message queue (choose 1 db, 1 mq; db defaults to postgresql)
 ./start.sh postgresql rabbitmq middleware
+./start.sh mysql middleware               # use MySQL (default is now postgresql; must be explicit)
+./start.sh mysql rabbitmq all             # MySQL + RabbitMQ full stack
 ./start.sh oracle middleware
 ./start.sh kingbase all
+./stop.sh mysql down                      # stop/down must match the keywords used at start
 
 # call center (call = freeswitch + mrcp; mysql/postgresql only)
 ./start.sh call all
@@ -75,7 +78,7 @@ docker pull registry.cn-hangzhou.aliyuncs.com/bytedesk/bytedesk:latest
 
 | Category | Keywords (alias) | Notes |
 | --- | --- | --- |
-| Database (pick 1, default mysql) | `mysql` `postgresql`(pg) `oracle` `kingbase`(kingbase9) | auto-created |
+| Database (pick 1, default postgresql) | `postgresql`(pg) `mysql` `oracle` `kingbase`(kingbase9) | auto-created |
 | Message queue (pick 1, default artemis) | `artemis` `rabbitmq` | |
 | Core middleware | `redis` `elasticsearch`(es) | always included |
 | Call center | `freeswitch` `mrcp`, combo `call` | call supports mysql/postgresql only |
@@ -85,6 +88,7 @@ docker pull registry.cn-hangzhou.aliyuncs.com/bytedesk/bytedesk:latest
 | File preview | `gotenberg` | Office→PDF conversion sidecar, enterprise feature; enable via `BYTEDESK_PREVIEW_CONVERT_ENABLED=true` + `BYTEDESK_PREVIEW_CONVERT_MODE=remote` |
 | Logging | `logstash` `kibana` | depends on elasticsearch |
 | Observability | `prometheus` `grafana` `zipkin` `otelcol`(opentelemetry), combo `obs` | tracing backend: zipkin (Brave) or otelcol (OTLP), see [observability readme](./readme/readme.observability.md) |
+| AI tracing | `langfuse` / `langfuse-standalone` | optional Langfuse backend for customer-service AI traces; **not** part of `all`/`obs`; `langfuse` requires explicit `postgresql` + `minio`, `langfuse-standalone` auto-selects them (PG/Redis/MinIO reuse existing compose files); starting it does NOT enable app export, see [Langfuse readme](./readme/readme.langfuse.md) |
 | Target | `middleware` / `all`(bytedesk), default all | expansion see below |
 
 ### all / middleware expansion
@@ -94,7 +98,7 @@ docker pull registry.cn-hangzhou.aliyuncs.com/bytedesk/bytedesk:latest
 | `all` (default) | everything in `middleware` + **bytedesk app** (compose-redis + compose-elasticsearch + compose-<db> + compose-<mq> + compose-bytedesk) | full stack: middleware + app image |
 | `middleware` | compose-redis + compose-elasticsearch + compose-<db> + compose-<mq> | middleware only, **without** the bytedesk app; for local source development |
 
-Note: redis and elasticsearch are core middleware always included; `<db>` defaults to mysql (postgresql/oracle/kingbase optional), `<mq>` defaults to artemis (rabbitmq optional); extra components (freeswitch, obs, minio, ...) stack on top via keywords.
+Note: redis and elasticsearch are core middleware always included; `<db>` defaults to postgresql (mysql/oracle/kingbase optional), `<mq>` defaults to artemis (rabbitmq optional); extra components (freeswitch, obs, minio, ...) stack on top via keywords.
 
 Stop: `./stop.sh [stop|down] [keywords...]` — the action keyword may appear anywhere; pass the same keywords used at start; `down` removes containers but keeps volumes.
 
@@ -129,6 +133,7 @@ All compose files and their per-component configs (`searxng/`, `grafana/`, `logs
 | compose/compose-grafana.yaml | grafana | 13000 | [Observability](./readme/readme.observability.md) |
 | compose/compose-zipkin.yaml | zipkin | 19411 | [Observability](./readme/readme.observability.md) |
 | compose/compose-otelcol.yaml | otel/opentelemetry-collector-contrib | 14317/14318 | [Observability](./readme/readme.observability.md) — OTLP receiver, forwards traces to Zipkin |
+| compose/compose-langfuse.yaml | langfuse/langfuse:4 + langfuse-worker:4 + clickhouse-server:26.3 | 13010 (web, loopback) | [Langfuse](./readme/readme.langfuse.md) — web + worker + ClickHouse; PG/Redis/MinIO reuse the existing compose files |
 | compose/compose-gotenberg.yaml | gotenberg/gotenberg:8 | internal only (no host port) | File preview conversion sidecar; see [File Preview docs](../../../docs/docs/development/filepreview.md) |
 | compose/compose-james.yaml | apache/james:jpa-latest | 10025/10465/10587/10143/10993/10110/10995/18000 | [James mail server](./readme/readme.james.md) |
 
@@ -141,6 +146,13 @@ To bypass the scripts, run from the `deploy/docker` directory (`--env-file .env`
 ```bash
 docker compose --env-file .env -p bytedesk \
   -f compose/compose-redis.yaml -f compose/compose-elasticsearch.yaml \
+  -f compose/compose-postgresql.yaml -f compose/compose-artemis.yaml \
+  -f compose/compose-bytedesk.yaml up -d
+
+# For MySQL: swap the db file and pass the datasource explicitly (compose-bytedesk.yaml's default DSN is postgresql).
+# Prefer ./start.sh mysql, which injects SPRING_DATASOURCE_* into .env.app automatically.
+docker compose --env-file .env -p bytedesk \
+  -f compose/compose-redis.yaml -f compose/compose-elasticsearch.yaml \
   -f compose/compose-mysql.yaml -f compose/compose-artemis.yaml \
   -f compose/compose-bytedesk.yaml up -d
 ```
@@ -149,4 +161,4 @@ Note: relative paths inside the compose files (`./searxng`, `../../freeswitch`, 
 
 ## More
 
-Detailed docs live in [readme/](./readme/): [quickstart](./readme/readme.quickstart.md) · [database](./readme/readme.database.md) · [message queue](./readme/readme.mq.md) · [call center](./readme/readme.call.md) · [FreeSWITCH](./readme/readme.freeswitch.md) · [WebRTC](./readme/readme.webrtc.md) · [SearXNG](./readme/readme.searxng.md) · [Neo4j](./readme/readme.neo4j.md) · [Logstash](./readme/readme.logstash.md) · [Kibana](./readme/readme.kibana.md) · [MinIO](./readme/readme.minio.md) · [James mail server](./readme/readme.james.md) · [observability](./readme/readme.observability.md) · [watchdog](./readme/readme.watchdog.md) · [env vars](./readme/readme.env.md) · [migration guide](./readme/readme.migration.md)
+Detailed docs live in [readme/](./readme/): [quickstart](./readme/readme.quickstart.md) · [database](./readme/readme.database.md) · [message queue](./readme/readme.mq.md) · [call center](./readme/readme.call.md) · [FreeSWITCH](./readme/readme.freeswitch.md) · [WebRTC](./readme/readme.webrtc.md) · [SearXNG](./readme/readme.searxng.md) · [Neo4j](./readme/readme.neo4j.md) · [Logstash](./readme/readme.logstash.md) · [Kibana](./readme/readme.kibana.md) · [MinIO](./readme/readme.minio.md) · [James mail server](./readme/readme.james.md) · [observability](./readme/readme.observability.md) · [Langfuse AI tracing](./readme/readme.langfuse.md) · [watchdog](./readme/readme.watchdog.md) · [env vars](./readme/readme.env.md) · [migration guide](./readme/readme.migration.md)

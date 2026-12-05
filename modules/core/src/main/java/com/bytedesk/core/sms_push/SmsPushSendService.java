@@ -178,7 +178,7 @@ public class SmsPushSendService {
         Assert.hasText(content, "短信内容不能为空");
         
         String normalizedMobile = normalizeAndValidateMobile(mobile);
-        log.info("send sms to {}, country: {}, type: {}, content: {}", normalizedMobile, country, type, content);
+        log.info("Sending SMS, country={}, type={}", country, type);
 
         // 白名单手机号使用固定验证码，无需真正发送验证码。超级管理员手机号也认为发送成功，无论是否在白名单中，方便测试和管理员使用。
         if (bytedeskProperties.isInWhitelist(normalizedMobile) || bytedeskProperties.isAdminIdentifier(normalizedMobile)) {
@@ -247,7 +247,7 @@ public class SmsPushSendService {
         Assert.hasText(code, "验证码不能为空");
 
         String normalizedMobile = normalizeAndValidateMobile(mobile);
-        log.info("sendValidateCode sms to {}, country: {}, type: {}, code: {}", normalizedMobile, country, type, code);
+        log.info("Sending SMS verification code, country={}, type={}", country, type);
 
         // P1：优先使用该业务用途绑定的供应商/模板（可不同于平台默认绑定）
         if (StringUtils.hasText(type)) {
@@ -394,7 +394,6 @@ public class SmsPushSendService {
             CommonResponse response = client.getCommonResponse(request);
             // 发送失败提示：{"Message":"手机号码格式错误","RequestId":"42DC3C7D-DABE-5E13-AB10-873060508C47","Code":"isv.MOBILE_NUMBER_ILLEGAL"}
             // 发送成功提示：{"Message":"OK","RequestId":"1EA51590-4DBF-51EC-9FEC-812E7193C74D","Code":"OK","BizId":"458315458265098373^0"}
-            log.info("sendValidateCode sms response: {}", response.getData());
             
             // 解析响应结果
             return parseAliyunSmsPushResponse(response.getData());
@@ -444,8 +443,7 @@ public class SmsPushSendService {
             return SmsSendResult.failure(SmsSendResult.SendCodeErrorType.SEND_FAILED, "模板参数序列化失败");
         }
 
-        log.info("sendSmsWithTemplate to {}, signName: {}, templateCode: {}, params: {}",
-                normalizedMobile, signName, templateCode, templateParamJson);
+        log.info("Sending template SMS, templateCode={}", templateCode);
 
         SmsSendResult result = doSendAliyunSms(phoneNumber, signName, templateCode, templateParamJson);
 
@@ -481,8 +479,7 @@ public class SmsPushSendService {
             return SmsSendResult.failure(SmsSendResult.SendCodeErrorType.SEND_FAILED, "模板参数序列化失败");
         }
 
-        log.info("sendSmsWithTemplateByProvider to {}, provider: {}, signName: {}, templateCode: {}, params: {}",
-        normalizedMobile, providerName, signName, templateCode, templateParamJson);
+        log.info("Sending template SMS, provider={}, templateCode={}", providerName, templateCode);
 
         SmsSendResult result = doSendAliyunSms(
                 phoneNumber,
@@ -527,7 +524,6 @@ public class SmsPushSendService {
         request.putQueryParameter("TemplateParam", templateParamJson);
         try {
             CommonResponse response = client.getCommonResponse(request);
-            log.info("aliyun sms response: {}", response.getData());
             return parseAliyunSmsPushResponse(response.getData());
         } catch (ServerException e) {
             log.error("阿里云短信发送失败 - ServerException", e);
@@ -635,6 +631,7 @@ public class SmsPushSendService {
             JsonNode jsonNode = objectMapper.readTree(responseData);
             String code = jsonNode.get("Code").asText();
             String message = jsonNode.get("Message").asText();
+            log.info("SMS provider result, code={}, requestId={}", code, jsonNode.path("RequestId").asText());
             
             // 判断是否发送成功
             if ("OK".equalsIgnoreCase(code)) {

@@ -53,12 +53,12 @@ services:
       FREESWITCH_XML_CURL_GATEWAY_URL: ${FREESWITCH_XML_CURL_GATEWAY_URL:-http://host.docker.internal:9003/visitor/api/v1/xmlcurl}
       # 应用基础地址（用于 cdr_url/user_lookup_url 等派生）
       FREESWITCH_API_BASE_URL: ${FREESWITCH_API_BASE_URL:-http://host.docker.internal:9003}
-      # FreeSWITCH 数据库连接参数（默认对接 bytedesk-mysql）
-      FREESWITCH_DB_HOST: ${FREESWITCH_DB_HOST:-bytedesk-mysql}
-      FREESWITCH_DB_PORT: ${FREESWITCH_DB_PORT:-3306}
+      # FreeSWITCH 数据库连接参数（默认对接 bytedesk-postgresql）
+      FREESWITCH_DB_HOST: ${FREESWITCH_DB_HOST:-bytedesk-postgresql}
+      FREESWITCH_DB_PORT: ${FREESWITCH_DB_PORT:-5432}
       FREESWITCH_DB_NAME: ${FREESWITCH_DB_NAME:-bytedesk_freeswitch}
-      FREESWITCH_DB_USERNAME: ${FREESWITCH_DB_USERNAME:-root}
-      FREESWITCH_DB_PASSWORD: ${FREESWITCH_DB_PASSWORD:-r8FqfdbWUaN3}
+      FREESWITCH_DB_USERNAME: ${FREESWITCH_DB_USERNAME:-postgres}
+      FREESWITCH_DB_PASSWORD: ${FREESWITCH_DB_PASSWORD:-${POSTGRES_PASSWORD}}
       # WebRTC / RTP 参数（如需 WebRTC 能力，可与 webrtc 关键字组合使用）
       FREESWITCH_STUN_SERVER: ${FREESWITCH_STUN_SERVER:-stun:bytedesk-coturn:3478}
       FREESWITCH_RTP_START_PORT: ${FREESWITCH_RTP_START_PORT:-16000}

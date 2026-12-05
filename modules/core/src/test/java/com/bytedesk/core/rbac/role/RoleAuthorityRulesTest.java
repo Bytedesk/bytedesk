@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 
+import com.bytedesk.core.login_log.LoginLogPermissions;
+
 class RoleAuthorityRulesTest {
 
     @Test
@@ -60,5 +62,27 @@ class RoleAuthorityRulesTest {
                 .contains(RoleAuthorityRules.BLACK_CREATE)
                 .contains(RoleAuthorityRules.BLACK_UPDATE)
                 .contains(RoleAuthorityRules.BLACK_DELETE);
+    }
+
+    @Test
+    void loginLogAuthoritiesAreExcludedFromDefaultRoleAdmin() {
+        // 登录/改密审计日志仅超级管理员可见：ROLE_ADMIN 默认集不得包含，
+        // 否则 @PreAuthorize("hasAuthority('LOGIN_LOG_READ')") 对组织管理员也会放行
+        assertThat(RoleAuthorityRules.isAdminExcludedPermission(RoleAuthorityRules.LOGIN_LOG_READ)).isTrue();
+        assertThat(RoleAuthorityRules.isAdminExcludedPermission(RoleAuthorityRules.LOGIN_LOG_EXPORT)).isTrue();
+        assertThat(RoleAuthorityRules.DEFAULT_ROLE_USER_AUTHORITY_VALUES)
+                .doesNotContain(RoleAuthorityRules.LOGIN_LOG_READ)
+                .doesNotContain(RoleAuthorityRules.LOGIN_LOG_EXPORT);
+        assertThat(RoleAuthorityRules.DEFAULT_ROLE_AGENT_EXTRA_AUTHORITY_VALUES)
+                .doesNotContain(RoleAuthorityRules.LOGIN_LOG_READ)
+                .doesNotContain(RoleAuthorityRules.LOGIN_LOG_EXPORT);
+    }
+
+    @Test
+    void loginLogAuthorityValuesMatchControllerPermissionStrings() {
+        // RoleAuthorityRules 用字面量（避免包循环依赖），必须与 LoginLogPermissions 的 @PreAuthorize 字符串一致，
+        // 否则 RoleInitializer 落库的 authority value 与 Controller 校验的 value 对不上，超管会 403
+        assertThat(RoleAuthorityRules.LOGIN_LOG_READ).isEqualTo(LoginLogPermissions.LOGIN_LOG_READ);
+        assertThat(RoleAuthorityRules.LOGIN_LOG_EXPORT).isEqualTo(LoginLogPermissions.LOGIN_LOG_EXPORT);
     }
 }

@@ -20,8 +20,14 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 将容器中的 Jasypt StringEncryptor（starter 提供）注入 PlatformSecretUtils 静态持有器。
- * 无实现时（如单模块测试环境）跳过，PlatformSecretUtils 以明文透传兼容运行。
+ * 将容器中的 Jasypt StringEncryptor（starter 提供）接入 PlatformSecretUtils 静态持有器。
+ *
+ * <p>只注入 {@link ObjectProvider} 延迟解析器，真正取 bean 推迟到首次加解密时：
+ * 本类位于 modules/core，而 jasyptStringEncryptor 由 starter 的 JasyptConfig 注册，
+ * 两者 bean 创建顺序无保证；若在此处 {@code @PostConstruct} 立即 getIfAvailable()，
+ * 早于对方定义可见时会拿到 null 且永不恢复，导致 DB 中 ENC(...) 密文无法解密。</p>
+ *
+ * <p>无实现时（如单模块测试环境）跳过，PlatformSecretUtils 以明文透传兼容运行。</p>
  */
 @Slf4j
 @Configuration
@@ -32,12 +38,12 @@ public class PlatformSecretConfig {
 
     @PostConstruct
     public void init() {
-        StringEncryptor encryptor = stringEncryptorProvider.getIfAvailable();
-        if (encryptor != null) {
-            PlatformSecretUtils.init(encryptor);
-            log.info("PlatformSecretUtils initialized with StringEncryptor: {}", encryptor.getClass().getSimpleName());
+        PlatformSecretUtils.init(stringEncryptorProvider::getIfAvailable);
+        if (stringEncryptorProvider.getIfAvailable() != null) {
+            log.info("PlatformSecretUtils initialized with lazy StringEncryptor resolver");
         } else {
-            log.warn("No StringEncryptor bean available, provider secrets will be stored/read as plaintext");
+            // 仅提示，不视为失败：首次解密时会再尝试解析
+            log.warn("StringEncryptor not resolvable yet at init, will resolve lazily on first use");
         }
     }
 }

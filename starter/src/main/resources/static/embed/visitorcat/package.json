@@ -1,0 +1,35 @@
+{
+  "name": "visitorcat-embed",
+  "version": "5.4.1",
+  "description": "Embed the VisitorCat typing companion (3D/2D) into any web page with one <script> tag.",
+  "license": "MIT",
+  "homepage": "https://github.com/bytedesk/visitorCat",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bytedesk/visitorCat.git",
+    "directory": "examples/vanilla-demo"
+  },
+  "bugs": "https://github.com/bytedesk/visitorCat/issues",
+  "keywords": [
+    "visitorcat",
+    "desktop-pet",
+    "web-pet",
+    "cat",
+    "typing",
+    "bongo-cat",
+    "embed",
+    "widget",
+    "three.js",
+    "canvas"
+  ],
+  "main": "visitorcat-embed.js",
+  "browser": "visitorcat-embed.js",
+  "files": [
+    "visitorcat-embed.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": [
+    "./visitorcat-embed.js"
+  ]
+}

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        IP 黑名单平台级拦截（规划 docs/plans/2026-12-03-ip-blacklist-platform-level-enforcement-plan.md §5.2）：
+        - 每个 Servlet HTTP 请求都会从主库查询平台级有效规则，按 ip+level_type（精确）与 level_type（CIDR 候选）检索
+        - bytedesk_core_ip_black 由 Hibernate ddl-auto=update 依据实体生成，无独立建表脚本；本 changeset 兜底加索引
+        - 全新安装：表由 JPA 建好后本 changeset 再加索引；若表尚未创建（极端时序）则 MARK_RAN，不阻塞启动
+        跨库兼容：createIndex 为标准标签（MySQL/PostgreSQL/H2/Oracle/KingBase），不使用原生 SQL。
+    -->
+
+    <changeSet id="261203-1-ip-black-idx-ip-level-deleted" author="copilot">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="bytedesk_core_ip_black"/>
+            <not>
+                <indexExists tableName="bytedesk_core_ip_black" indexName="idx_core_ip_black_ip_level_deleted"/>
+            </not>
+        </preConditions>
+        <createIndex tableName="bytedesk_core_ip_black" indexName="idx_core_ip_black_ip_level_deleted">
+            <column name="ip"/>
+            <column name="level_type"/>
+            <column name="is_deleted"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="261203-2-ip-black-idx-level-deleted" author="copilot">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="bytedesk_core_ip_black"/>
+            <not>
+                <indexExists tableName="bytedesk_core_ip_black" indexName="idx_core_ip_black_level_deleted"/>
+            </not>
+        </preConditions>
+        <createIndex tableName="bytedesk_core_ip_black" indexName="idx_core_ip_black_level_deleted">
+            <column name="level_type"/>
+            <column name="is_deleted"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

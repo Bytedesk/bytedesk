@@ -37,6 +37,6 @@
 ## 限制
 
 - **仅支持 mysql / postgresql**：`./start.sh call oracle` / `./start.sh call kingbase` 会直接报错
-- FreeSWITCH 数据库默认对接 `bytedesk-mysql`（`.env` 中 `FREESWITCH_DB_HOST` 可覆盖为 `bytedesk-postgresql`）
+- FreeSWITCH 数据库默认对接 `bytedesk-postgresql`（`.env` 中 `FREESWITCH_DB_HOST` 可覆盖为 `bytedesk-mysql`，并同步 `FREESWITCH_DB_PORT=3306` / `FREESWITCH_DB_USERNAME` / `FREESWITCH_DB_PASSWORD`）
 - MRCP Server 指向：`.env` 中 `FREESWITCH_BAIDU_MRCP_SERVER_HOST=bytedesk-mrcp`（服务名，与旧版 `bytedesk-mrcp-server` 不同）
 - Apple Silicon 本地运行 MRCP 使用 amd64 镜像（`MRCP_PLATFORM=linux/amd64` 由 Docker Desktop 模拟）

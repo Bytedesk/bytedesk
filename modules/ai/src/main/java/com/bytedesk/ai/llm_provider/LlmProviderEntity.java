@@ -61,6 +61,15 @@ public class LlmProviderEntity extends BaseEntity {
     @Column(name = "provider_type")
     private String type = LlmProviderConstants.ZHIPUAI;
 
+    /**
+     * 对话接口 API 风格：CHAT_COMPLETIONS（默认）/ RESPONSES。
+     * 描述的是供应商端点协议能力，挂在供应商级别；RESPONSES 对所有 provider 类型开放，
+     * 由各 provider service 按 apiStyle 分流到对应厂商的 Responses 端点。
+     */
+    @Builder.Default
+    @Column(name = "api_style", length = 32, nullable = false)
+    private String apiStyle = LlmProviderApiStyleEnum.CHAT_COMPLETIONS.name();
+
     // 原先apiUrl 现在baseUrl
     private String baseUrl;
     

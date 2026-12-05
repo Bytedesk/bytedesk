@@ -14,17 +14,21 @@
 package com.bytedesk.ai.springai.observability;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 import io.micrometer.common.KeyValue;
 import io.micrometer.common.KeyValues;
 import org.springframework.ai.chat.client.ChatClientRequest;
+import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.client.observation.ChatClientObservationContext;
 import org.springframework.ai.chat.client.observation.ChatClientObservationConvention;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.observation.conventions.AiOperationType;
 import org.springframework.ai.observation.conventions.AiProvider;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
@@ -40,7 +44,8 @@ import org.springframework.util.StringUtils;
  * <ul>
  *   <li>低基数：{@code gen_ai.operation.name}、{@code gen_ai.system}、{@code spring.ai.kind}、
  *       {@code spring.ai.chat.client.stream}</li>
- *   <li>高基数：{@code spring.ai.chat.client.conversation.id}、{@code gen_ai.request.model}</li>
+ *   <li>高基数：{@code spring.ai.chat.client.conversation.id}、{@code gen_ai.request.model}、
+ *       {@code spring.ai.chat.client.advisors}、{@code spring.ai.chat.client.tool.names}（后两者为官方文档定义键）</li>
  * </ul>
  */
 public class CustomChatClientObservationConvention implements ChatClientObservationConvention {
@@ -87,11 +92,65 @@ public class CustomChatClientObservationConvention implements ChatClientObservat
                 KeyValue.of("bytedesk.ai.chat.client.error.message",
                         context.getError() != null ? String.valueOf(context.getError().getMessage()) : "")
         );
+        // Spring AI 官方文档定义的高基数键：advisors 与 tool.names（便于 Langfuse/Zipkin 查看链路与工具）
+        String advisors = resolveAdvisors(context);
+        if (StringUtils.hasText(advisors)) {
+            keyValues = keyValues.and(KeyValue.of("spring.ai.chat.client.advisors", advisors));
+        }
+        String toolNames = resolveToolNames(context);
+        if (StringUtils.hasText(toolNames)) {
+            keyValues = keyValues.and(KeyValue.of("spring.ai.chat.client.tool.names", toolNames));
+        }
         String conversationId = resolveConversationId(context);
         if (StringUtils.hasText(conversationId)) {
             keyValues = keyValues.and(KeyValue.of("spring.ai.chat.client.conversation.id", conversationId));
         }
         return keyValues;
+    }
+
+    /**
+     * 解析 advisor 链名称（官方高基数键 {@code spring.ai.chat.client.advisors}）。
+     * 从 {@link ChatClientObservationContext#getAdvisors()} 读取，优先使用 {@link Advisor#getName()}，
+     * 去重拼接；getName 为空时回退到类简单名。
+     */
+    private String resolveAdvisors(ChatClientObservationContext context) {
+        List<? extends Advisor> advisors = context.getAdvisors();
+        if (CollectionUtils.isEmpty(advisors)) {
+            return null;
+        }
+        return advisors.stream()
+                .map(a -> a != null && StringUtils.hasText(a.getName()) ? a.getName()
+                        : (a != null ? a.getClass().getSimpleName() : null))
+                .filter(StringUtils::hasText)
+                .distinct()
+                .collect(Collectors.joining(","));
+    }
+
+    /**
+     * 解析随请求传入的工具名（官方高基数键 {@code spring.ai.chat.client.tool.names}）。
+     * 仅当 prompt options 实现 {@link ToolCallingChatOptions} 时从 toolCallbacks 读取定义名；
+     * 无工具或非 tool-calling options 时返回 null（不写入空键）。
+     */
+    private String resolveToolNames(ChatClientObservationContext context) {
+        ChatClientRequest request = context.getRequest();
+        if (request == null) {
+            return null;
+        }
+        Prompt prompt = request.prompt();
+        if (prompt == null || !(prompt.getOptions() instanceof ToolCallingChatOptions toolOptions)) {
+            return null;
+        }
+        List<ToolCallback> callbacks = toolOptions.getToolCallbacks();
+        if (CollectionUtils.isEmpty(callbacks)) {
+            return null;
+        }
+        java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
+        callbacks.forEach(tc -> {
+            if (tc != null && tc.getToolDefinition() != null) {
+                names.add(tc.getToolDefinition().name());
+            }
+        });
+        return names.isEmpty() ? null : String.join(",", names);
     }
 
     /**

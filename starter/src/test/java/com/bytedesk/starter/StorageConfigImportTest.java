@@ -39,9 +39,8 @@ class StorageConfigImportTest {
 
     @Test
     void allProfileTemplatesOmitUnusedUploadSelectors() throws IOException {
-        for (String profile : new String[] {"local", "open", "noai", "prod", "kingbase"}) {
-            Path file = Path.of("src/main/resources", profile.equals("kingbase")
-                    ? "application-kingbase.properties" : "properties/" + profile + "/upload.properties");
+        for (String profile : new String[] {"local", "open", "noai", "prod"}) {
+            Path file = Path.of("src/main/resources", "properties/" + profile + "/upload.properties");
             var properties = new Properties();
             try (var input = Files.newInputStream(file)) {
                 properties.load(input);
@@ -50,6 +49,34 @@ class StorageConfigImportTest {
             assertNull(properties.getProperty("bytedesk.upload.provider"), profile);
             assertEquals("local", properties.getProperty("bytedesk.storage.provider"), profile);
         }
+    }
+
+    @Test
+    void kingbaseIsSelectedByDatasourcePlaceholderWithoutDedicatedProfile() throws IOException {
+        // Kingbase is not a Spring profile: each classpath profile imports
+        // datasource/${bytedesk.datasource.active}.properties, so selecting kingbase must
+        // resolve datasource/kingbase.properties and yield the Kingbase dialect/platform keys.
+        for (String profile : new String[] {"local", "open", "noai"}) {
+            assertTrue(importsFor(profile).contains("datasource/${bytedesk.datasource.active}.properties"), profile);
+
+            var properties = new Properties();
+            try (var input = getClass().getResourceAsStream(
+                    "/properties/" + profile + "/datasource/kingbase.properties")) {
+                assertNotNull(input, profile);
+                properties.load(input);
+            }
+            assertEquals("com.kingbase8.Driver", properties.getProperty("spring.datasource.driver-class-name"), profile);
+            assertEquals("org.hibernate.dialect.PostgreSQLDialect",
+                    properties.getProperty("spring.jpa.properties.hibernate.dialect"), profile);
+            assertEquals("postgres", properties.getProperty("spring.quartz.jdbc.platform"), profile);
+            assertEquals("org.quartz.impl.jdbcjobstore.PostgreSQLDelegate",
+                    properties.getProperty("spring.quartz.properties.org.quartz.jobStore.driverDelegateClass"), profile);
+            assertEquals("postgres", properties.getProperty("spring.batch.jdbc.platform"), profile);
+            assertEquals("POSTGRES", properties.getProperty("spring.batch.database-type"), profile);
+            assertEquals("postgres", properties.getProperty("flowable.database-type"), profile);
+        }
+        assertFalse(Files.exists(Path.of("src/main/resources/application-kingbase.properties")),
+                "application-kingbase.properties should stay dissolved into datasource/kingbase.properties");
     }
 
     @Test

@@ -774,18 +774,8 @@ public class AgentRestService extends BaseRestService<AgentEntity, AgentRequest,
     // 有可能导致缓存中连接状态不准确，导致请求客服离线，暂时注释掉缓存
     // @Cacheable(value = "agent", key = "#uid", unless = "#result == null")
     public Optional<AgentEntity> findByUid(String uid) {
-        Optional<AgentEntity> agentOptional = agentRepository.findByUid(uid);
-        // 确保所有延迟加载的关联都被初始化，以便正确缓存
-        agentOptional.ifPresent(agent -> {
-            if (agent.getMember() != null) {
-                agent.getMember().getUser(); // 触发加载
-            }
-            if (agent.getSettings() != null) {
-                agent.getSettings().getQueueSettings();
-                agent.getSettings().getDraftQueueSettings();
-            }
-        });
-        return agentOptional;
+        // 一次性预加载 member.user 与 settings 关联，避免下方逐个触发懒加载产生 N+1 查询
+        return agentRepository.findWithSettingsByUid(uid);
     }
 
     /**
@@ -796,17 +786,7 @@ public class AgentRestService extends BaseRestService<AgentEntity, AgentRequest,
      * - 该方法直接走 Repository 查询，用于在缓存对象缺失关联(member/user)时兜底
      */
     public Optional<AgentEntity> findByUidFromDatabase(String uid) {
-        Optional<AgentEntity> agentOptional = agentRepository.findByUid(uid);
-        agentOptional.ifPresent(agent -> {
-            if (agent.getMember() != null) {
-                agent.getMember().getUser();
-            }
-            if (agent.getSettings() != null) {
-                agent.getSettings().getQueueSettings();
-                agent.getSettings().getDraftQueueSettings();
-            }
-        });
-        return agentOptional;
+        return agentRepository.findWithSettingsByUid(uid);
     }
 
     // @Cacheable(value = "agent", key = "#userUid", unless = "#result == null")

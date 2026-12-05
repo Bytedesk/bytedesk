@@ -56,6 +56,12 @@ public final class RoleAuthorityRules {
     public static final String SETTINGS_DELETE = "SETTINGS_DELETE";
     public static final String SETTINGS_EXPORT = "SETTINGS_EXPORT";
 
+    // 登录/改密审计日志权限（modules/core login_log）。仅超级管理员可用，
+    // ROLE_ADMIN 默认集不包含，由 isAdminExcludedPermission 统一排除。
+    // Keep as literals to avoid core -> login_log 包循环依赖。
+    public static final String LOGIN_LOG_READ = "LOGIN_LOG_READ";
+    public static final String LOGIN_LOG_EXPORT = "LOGIN_LOG_EXPORT";
+
     // core (modules/core)
     // Keep as literals to avoid spreading string values across the codebase.
     public static final String USER_READ = "USER_READ";
@@ -635,8 +641,14 @@ public final class RoleAuthorityRules {
         return KBASE_READ_PREFIXES.stream().anyMatch(permissionValue::startsWith);
     }
 
+    /**
+     * ROLE_ADMIN 默认不获得的权限：Settings 写入/更新（CREATE/UPDATE/DELETE）+ 登录审计日志。
+     * 登录/改密审计日志仅超级管理员可见（与 LoginLogRestController 的 superUser 强校验口径一致），
+     * 需在 RoleInitializer / RoleEventListener / RoleRestService 三处保持同一口径，故集中在此判定。
+     */
     public static boolean isAdminExcludedPermission(String permissionValue) {
         return SETTINGS_CREATE.equals(permissionValue) || SETTINGS_UPDATE.equals(permissionValue)
-                || SETTINGS_DELETE.equals(permissionValue);
+                || SETTINGS_DELETE.equals(permissionValue)
+                || LOGIN_LOG_READ.equals(permissionValue) || LOGIN_LOG_EXPORT.equals(permissionValue);
     }
 }

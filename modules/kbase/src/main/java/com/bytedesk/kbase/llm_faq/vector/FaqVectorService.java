@@ -75,8 +75,8 @@ public class FaqVectorService {
 
         FilterExpressionBuilder expressionBuilder = new FilterExpressionBuilder();
         Expression expression = expressionBuilder.and(
-            expressionBuilder.eq("uid", uid),
-            expressionBuilder.eq("sourceType", "FAQ")).build();
+                expressionBuilder.eq("uid", uid),
+                expressionBuilder.eq("sourceType", "FAQ")).build();
 
         SearchRequest searchRequest = SearchRequest.builder()
                 .query("ping")
@@ -263,10 +263,12 @@ public class FaqVectorService {
             errorCount = 0;
             for (FaqEntity faq : faqList) {
                 try {
-                    FaqEntity currentFaq = ensureFaqHasKbase(faq, faq.getKbase() != null ? faq.getKbase().getUid() : kbUid);
+                    FaqEntity currentFaq = ensureFaqHasKbase(faq,
+                            faq.getKbase() != null ? faq.getKbase().getUid() : kbUid);
                     // 兼容：docIdList 为空时也尝试默认 docId
                     if (currentFaq.getDocIdList() == null || currentFaq.getDocIdList().isEmpty()) {
-                        vectorStoreResolver.resolveByKbase(currentFaq.getKbase()).delete(List.of("faq_" + currentFaq.getUid()));
+                        vectorStoreResolver.resolveByKbase(currentFaq.getKbase())
+                                .delete(List.of("faq_" + currentFaq.getUid()));
                         faqRestService.updateVectorStatusOnly(currentFaq.getUid(), FaqStatusEnum.NEW.name());
                         faqRestService.updateDocIdListOnly(currentFaq.getUid(), new ArrayList<>());
                         successCount++;
@@ -340,8 +342,8 @@ public class FaqVectorService {
         // 通过 filterExpression 精确过滤 uid，再用任意query触发检索
         FilterExpressionBuilder expressionBuilder = new FilterExpressionBuilder();
         Expression expression = expressionBuilder.and(
-            expressionBuilder.eq("uid", uid),
-            expressionBuilder.eq("sourceType", "FAQ")).build();
+                expressionBuilder.eq("uid", uid),
+                expressionBuilder.eq("sourceType", "FAQ")).build();
 
         SearchRequest searchRequest = SearchRequest.builder()
                 .query((queryHint == null || queryHint.isBlank()) ? "ping" : queryHint)
@@ -352,7 +354,7 @@ public class FaqVectorService {
         List<Document> docs = resolveStoreByUid(uid).similaritySearch(searchRequest);
         return docs != null && !docs.isEmpty();
     }
-    
+
     /**
      * 将FAQ内容添加到向量存储中
      * 
@@ -439,25 +441,31 @@ public class FaqVectorService {
             String tags = String.join(",", currentFaq.getTagList());
 
             // 元数据
-                Map<String, Object> metadata = new HashMap<>();
-                metadata.put("uid", currentFaq.getUid());
-                metadata.put("question", currentFaq.getQuestion());
-                metadata.put("kbUid", kbUid);
-                metadata.put("categoryUid", currentFaq.getCategoryUid() != null ? currentFaq.getCategoryUid() : "");
-                metadata.put("orgUid", currentFaq.getOrgUid());
-                metadata.put("enabled", Boolean.toString(currentFaq.getEnabled()));
-                metadata.put("tags", tags);
-                metadata.put("language", currentFaq.getKbase() != null && StringUtils.hasText(currentFaq.getKbase().getSourceLanguage()) ? currentFaq.getKbase().getSourceLanguage().trim().toUpperCase() : "");
-                metadata.put("sourceLanguage", currentFaq.getKbase() != null && StringUtils.hasText(currentFaq.getKbase().getSourceLanguage()) ? currentFaq.getKbase().getSourceLanguage().trim().toUpperCase() : "");
-                metadata.put("translated", Boolean.FALSE.toString());
-                metadata.put("sourceType", "FAQ");
-                // 有效期（epoch 毫秒），为二期 metadata 范围过滤铺路；null 不写入
-                if (currentFaq.getStartDate() != null) {
-                    metadata.put("startDateMillis", currentFaq.getStartDate().toInstant().toEpochMilli());
-                }
-                if (currentFaq.getEndDate() != null) {
-                    metadata.put("endDateMillis", currentFaq.getEndDate().toInstant().toEpochMilli());
-                }
+            Map<String, Object> metadata = new HashMap<>();
+            metadata.put("uid", currentFaq.getUid());
+            metadata.put("question", currentFaq.getQuestion());
+            metadata.put("kbUid", kbUid);
+            metadata.put("categoryUid", currentFaq.getCategoryUid() != null ? currentFaq.getCategoryUid() : "");
+            metadata.put("orgUid", currentFaq.getOrgUid());
+            metadata.put("enabled", Boolean.toString(currentFaq.getEnabled()));
+            metadata.put("tags", tags);
+            metadata.put("language",
+                    currentFaq.getKbase() != null && StringUtils.hasText(currentFaq.getKbase().getSourceLanguage())
+                            ? currentFaq.getKbase().getSourceLanguage().trim().toUpperCase()
+                            : "");
+            metadata.put("sourceLanguage",
+                    currentFaq.getKbase() != null && StringUtils.hasText(currentFaq.getKbase().getSourceLanguage())
+                            ? currentFaq.getKbase().getSourceLanguage().trim().toUpperCase()
+                            : "");
+            metadata.put("translated", Boolean.FALSE.toString());
+            metadata.put("sourceType", "FAQ");
+            // 有效期（epoch 毫秒），为二期 metadata 范围过滤铺路；null 不写入
+            if (currentFaq.getStartDate() != null) {
+                metadata.put("startDateMillis", currentFaq.getStartDate().toInstant().toEpochMilli());
+            }
+            if (currentFaq.getEndDate() != null) {
+                metadata.put("endDateMillis", currentFaq.getEndDate().toInstant().toEpochMilli());
+            }
 
             // 创建文档
             Document document = new Document(id, content, metadata);
@@ -488,7 +496,8 @@ public class FaqVectorService {
             // 记录向量化成功
             long costMs = System.currentTimeMillis() - startMs;
             try {
-                KbaseVectorStoreResolver.EmbeddingInfo embeddingInfo = vectorStoreResolver.getEmbeddingInfo(currentFaq.getKbase());
+                KbaseVectorStoreResolver.EmbeddingInfo embeddingInfo = vectorStoreResolver
+                        .getEmbeddingInfo(currentFaq.getKbase());
                 String embProvider = embeddingInfo != null ? embeddingInfo.provider() : null;
                 String embModel = embeddingInfo != null ? embeddingInfo.model() : null;
                 Integer embDimensions = embeddingInfo != null ? embeddingInfo.dimensions() : null;
@@ -514,7 +523,8 @@ public class FaqVectorService {
             long costMs = System.currentTimeMillis() - startMs;
             try {
                 String content = currentFaq.getQuestion() + "\n" + currentFaq.getAnswer();
-                KbaseVectorStoreResolver.EmbeddingInfo embeddingInfo = vectorStoreResolver.getEmbeddingInfo(currentFaq.getKbase());
+                KbaseVectorStoreResolver.EmbeddingInfo embeddingInfo = vectorStoreResolver
+                        .getEmbeddingInfo(currentFaq.getKbase());
                 String embProvider = embeddingInfo != null ? embeddingInfo.provider() : null;
                 String embModel = embeddingInfo != null ? embeddingInfo.model() : null;
                 Integer embDimensions = embeddingInfo != null ? embeddingInfo.dimensions() : null;
@@ -577,7 +587,8 @@ public class FaqVectorService {
                 log.error("更新FAQ向量索引失败: {}, 错误: {}", faq.getQuestion(), e.getMessage());
             }
         });
-        log.info("Updated vector index for {} FAQs, superUser={}, kbUid={}", faqList.size(), superUser, request.getKbUid());
+        log.info("Updated vector index for {} FAQs, superUser={}, kbUid={}", faqList.size(), superUser,
+                request.getKbUid());
     }
 
     /**
@@ -626,9 +637,9 @@ public class FaqVectorService {
     public List<FaqVectorSearchResult> searchFaqVector(String query, String kbUid, String categoryUid, String orgUid,
             int limit) {
         return searchFaqVector(query, kbUid, categoryUid, orgUid, limit, null);
-        }
+    }
 
-        public List<FaqVectorSearchResult> searchFaqVector(String query, String kbUid, String categoryUid, String orgUid,
+    public List<FaqVectorSearchResult> searchFaqVector(String query, String kbUid, String categoryUid, String orgUid,
             int limit, String language) {
         log.info("向量搜索FAQ: query={}, kbUid={}, categoryUid={}, orgUid={}", query, kbUid, categoryUid, orgUid);
 
@@ -773,8 +784,8 @@ public class FaqVectorService {
                 .tagList(tagList)
                 .orgUid((String) metadata.getOrDefault("orgUid", ""))
                 .kbUid((String) metadata.getOrDefault(
-                    KbaseConst.KBASE_KB_UID,
-                    metadata.getOrDefault(KbaseConst.KBASE_KB_UID_LEGACY, "")))
+                        KbaseConst.KBASE_KB_UID,
+                        metadata.getOrDefault(KbaseConst.KBASE_KB_UID_LEGACY, "")))
                 .sourceUid((String) metadata.getOrDefault("sourceUid", uid))
                 .categoryUid((String) metadata.getOrDefault("categoryUid", ""))
                 .enabled(Boolean.parseBoolean((String) metadata.getOrDefault("enabled", "true")))
@@ -829,9 +840,11 @@ public class FaqVectorService {
             metadata.put("categoryUid", faq.getCategoryUid() != null ? faq.getCategoryUid() : "");
             metadata.put("orgUid", faq.getOrgUid());
             metadata.put("enabled", Boolean.toString(translatedVector.getEnabled()));
-            metadata.put("tags", translatedVector.getTagList() == null ? "" : String.join(",", translatedVector.getTagList()));
+            metadata.put("tags",
+                    translatedVector.getTagList() == null ? "" : String.join(",", translatedVector.getTagList()));
             metadata.put("language", translatedVector.getLanguage() != null ? translatedVector.getLanguage() : "");
-            metadata.put("sourceLanguage", translatedVector.getSourceLanguage() != null ? translatedVector.getSourceLanguage() : "");
+            metadata.put("sourceLanguage",
+                    translatedVector.getSourceLanguage() != null ? translatedVector.getSourceLanguage() : "");
             metadata.put("translated", Boolean.TRUE.toString());
             metadata.put("sourceType", "FAQ");
 
@@ -851,8 +864,8 @@ public class FaqVectorService {
 
         FilterExpressionBuilder expressionBuilder = new FilterExpressionBuilder();
         FilterExpressionBuilder.Op finalOp = expressionBuilder.and(
-            expressionBuilder.eq("sourceType", "FAQ"),
-            expressionBuilder.eq("sourceUid", faq.getUid()));
+                expressionBuilder.eq("sourceType", "FAQ"),
+                expressionBuilder.eq("sourceUid", faq.getUid()));
         finalOp = expressionBuilder.and(finalOp, expressionBuilder.eq("translated", "true"));
         Expression expression = finalOp.build();
 
@@ -862,7 +875,8 @@ public class FaqVectorService {
                 .topK(200)
                 .build();
 
-        List<Document> existingDocs = vectorStoreResolver.resolveByKbase(faq.getKbase()).similaritySearch(searchRequest);
+        List<Document> existingDocs = vectorStoreResolver.resolveByKbase(faq.getKbase())
+                .similaritySearch(searchRequest);
         if (existingDocs == null || existingDocs.isEmpty()) {
             return;
         }
@@ -875,6 +889,5 @@ public class FaqVectorService {
             vectorStoreResolver.resolveByKbase(faq.getKbase()).delete(docIds);
         }
     }
-
 
 }

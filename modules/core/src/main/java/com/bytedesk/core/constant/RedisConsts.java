@@ -60,6 +60,7 @@ public class RedisConsts {
 
     // 推送验证码发送频率控制相关常量
     public static final String PUSH_CODE_IP_PREFIX = BYTEDESK_REDIS_PREFIX + "push:code:ip:";
+    public static final String PUSH_CODE_ATTEMPT_PREFIX = BYTEDESK_REDIS_PREFIX + "push:code:attempt:";
 
     // 四类触达推送节流（同 user+thread/workgroup 窗口内只推首条）
     public static final String PUSH_REACH_THROTTLE_PREFIX = BYTEDESK_REDIS_PREFIX + "push:reach:throttle:";

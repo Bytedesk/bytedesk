@@ -11,8 +11,8 @@ PROJECT_NAME="${PROJECT_NAME:-bytedesk}"
 # 用法：./start.sh [关键字...]
 # 关键字任意顺序、任意组合；不传参数等价于 ./start.sh all
 #
-# 数据库（最多选 1 个，默认 mysql）：
-#   mysql | postgresql(别名 pg) | oracle | kingbase(别名 kingbase9)
+# 数据库（最多选 1 个，默认 postgresql）：
+#   postgresql(别名 pg) | mysql | oracle | kingbase(别名 kingbase9)
 # 消息队列（最多选 1 个，默认 artemis）：
 #   artemis | rabbitmq
 # 核心中间件（默认自动包含，显式写也不报错）：
@@ -22,6 +22,8 @@ PROJECT_NAME="${PROJECT_NAME:-bytedesk}"
 #   searxng(别名 search) | neo4j | logstash | kibana | minio | rustfs
 #   prometheus | grafana | zipkin | otelcol(别名 opentelemetry) | gotenberg(文件预览转换)
 #   james(私有邮件服务器，自动创建 JAMES_DOMAIN/JAMES_USERNAME 对应的邮件域与账号)
+#   langfuse(AI 观测后端，复用模式：要求同时选择 postgresql + minio)
+#   langfuse-standalone(AI 观测后端，自动选择 postgresql + minio；存储仍复用仓库已有 PG/Redis/MinIO compose)
 # 组合关键字：
 #   call   = freeswitch + mrcp
 #   webrtc = coturn + janus
@@ -31,20 +33,28 @@ PROJECT_NAME="${PROJECT_NAME:-bytedesk}"
 #   all / bytedesk = middleware 全部 + bytedesk 应用（默认）
 # 默认使用本地存储，不启动 MinIO/RustFS；对应关键字只启动组件，应用使用对象存储需显式配置。
 #
+# Langfuse 说明（规划 2026-11-30）：
+# - langfuse 不加入 all / obs；仅显式选择时才创建 Langfuse 容器（web + worker + ClickHouse）。
+# - PostgreSQL / Redis / MinIO 复用仓库已有 compose，不另建独立存储；langfuse-standalone 仅自动选中 postgresql + minio。
+# - 启动组件不会自动开启应用导出：须另行设置 BYTEDESK_LANGFUSE_ENABLED 及 OTel 导出配置。
+# - 密钥由管理员生成并写入 .env（见 readme/readme.langfuse.md），脚本不自动生成。
+#
 # 示例：
-#   ./start.sh                                # 默认全栈：mysql + artemis + redis + es + bytedesk
+#   ./start.sh                                # 默认全栈：postgresql + artemis + redis + es + bytedesk
 #   ./start.sh middleware                     # 仅中间件（源码本地开发）
-#   ./start.sh postgresql rabbitmq middleware # PostgreSQL + RabbitMQ 中间件
+#   ./start.sh mysql rabbitmq middleware      # MySQL + RabbitMQ 中间件
 #   ./start.sh call middleware                # 呼叫中心中间件（freeswitch + mrcp）
 #   ./start.sh call webrtc all obs logstash kibana
 #   ./start.sh all minio searxng neo4j
 #   ./start.sh all james                # 私有邮件服务器（微语邮箱模块）
+#   ./start.sh postgresql minio langfuse       # Langfuse（复用已有 PG/Redis/MinIO）
+#   ./start.sh langfuse-standalone             # Langfuse（自动选 postgresql + minio）
 #
 # 说明：
 # - 启用 bytedesk 应用时，脚本会按所选 db/mq 自动注入 SPRING_DATASOURCE_* / MQ
 #   环境变量并写入 .env.app（docker compose 通过 --env-file 加载）；
 #   .env 或 shell 环境变量中的显式配置优先级更高。
-# - mysql/postgresql/oracle/kingbase 场景下会自动确保应用数据库存在（不存在则创建）。
+# - postgresql/mysql/oracle/kingbase 场景下会自动确保应用数据库存在（不存在则创建）。
 # ============================================================
 
 # compose 文件统一位于 ./compose/ 目录（一镜像一文件），相对路径均以该目录为基准
@@ -68,10 +78,12 @@ ENABLE_ZIPKIN=false
 ENABLE_OTELCOL=false
 ENABLE_GOTENBERG=false
 ENABLE_JAMES=false
+ENABLE_LANGFUSE=false
+ENABLE_LANGFUSE_STANDALONE=false
 TARGET=""
 
 usage() {
-  sed -n '10,46p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '10,56p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit 1
 }
 
@@ -101,8 +113,8 @@ set_target() {
 
 for arg in "$@"; do
   case "${arg}" in
-    mysql) set_db mysql ;;
     postgresql|pg) set_db postgresql ;;
+    mysql) set_db mysql ;;
     oracle) set_db oracle ;;
     kingbase|kingbase9) set_db kingbase ;;
     artemis) set_mq artemis ;;
@@ -123,6 +135,8 @@ for arg in "$@"; do
     otelcol|opentelemetry) ENABLE_OTELCOL=true ;;
     gotenberg) ENABLE_GOTENBERG=true ;;
     james) ENABLE_JAMES=true ;;
+    langfuse) ENABLE_LANGFUSE=true ;;
+    langfuse-standalone) ENABLE_LANGFUSE_STANDALONE=true ;;
     call)
       ENABLE_FREESWITCH=true
       ENABLE_MRCP=true
@@ -142,16 +156,16 @@ for arg in "$@"; do
     -h|--help|help) usage ;;
     *)
       echo "[ERROR] Unknown keyword: '${arg}'"
-      echo "Allowed: mysql|postgresql|pg|oracle|kingbase|kingbase9 artemis|rabbitmq redis|elasticsearch|es"
+      echo "Allowed: postgresql|pg|mysql|oracle|kingbase|kingbase9 artemis|rabbitmq redis|elasticsearch|es"
       echo "        freeswitch mrcp coturn janus searxng|search neo4j logstash kibana minio rustfs prometheus grafana zipkin otelcol gotenberg"
-      echo "        james call webrtc obs middleware all"
+      echo "        james call webrtc obs langfuse langfuse-standalone middleware all"
       exit 1
       ;;
   esac
 done
 
 # 默认值与归一化
-DB="${DB:-mysql}"
+DB="${DB:-postgresql}"
 MQ="${MQ:-artemis}"
 TARGET="${TARGET:-all}"
 
@@ -162,12 +176,46 @@ ENABLE_ELASTICSEARCH=true
 # 组合约束校验
 if [[ "${ENABLE_FREESWITCH}" == true || "${ENABLE_MRCP}" == true ]]; then
   case "${DB}" in
-    mysql|postgresql) ;;
+    postgresql|mysql) ;;
     oracle|kingbase)
-      echo "[ERROR] freeswitch/mrcp (call) does not support ${DB}. Allowed db: mysql|postgresql"
+      echo "[ERROR] freeswitch/mrcp (call) does not support ${DB}. Allowed db: postgresql|mysql"
       exit 1
       ;;
   esac
+fi
+
+# ============================================================
+# Langfuse 前置校验（规划 2026-11-30 §4.3 / Q9）
+# - langfuse-standalone：自动选中 postgresql + minio（存储仍复用已有 compose），不报错。
+# - langfuse（复用关键字）：要求 db=postgresql 且 minio 已被显式选择；不满足时明确报错，不静默切换数据库。
+# - 二者互斥。
+# ============================================================
+if [[ "${ENABLE_LANGFUSE}" == true && "${ENABLE_LANGFUSE_STANDALONE}" == true ]]; then
+  echo "[ERROR] langfuse and langfuse-standalone are mutually exclusive; pick one."
+  exit 1
+fi
+if [[ "${ENABLE_LANGFUSE_STANDALONE}" == true ]]; then
+  # 存储复用仓库已有 compose，Langfuse 仅支持 PostgreSQL：强制选中 postgresql + minio
+  if [[ -n "${DB}" && "${DB}" != "postgresql" ]]; then
+    echo "[ERROR] langfuse-standalone requires PostgreSQL (Langfuse has no Prisma connector for ${DB})."
+    echo "        Remove the '${DB}' keyword or use: ./start.sh langfuse-standalone"
+    exit 1
+  fi
+  DB="postgresql"
+  ENABLE_MINIO=true
+fi
+if [[ "${ENABLE_LANGFUSE}" == true ]]; then
+  if [[ "${DB}" != "postgresql" ]]; then
+    echo "[ERROR] langfuse (reuse mode) requires PostgreSQL as the bytedesk database, but db=${DB}."
+    echo "        Langfuse has no Prisma connector for ${DB}. Use: ./start.sh postgresql minio langfuse ..."
+    echo "        or: ./start.sh langfuse-standalone (auto-selects postgresql + minio)"
+    exit 1
+  fi
+  if [[ "${ENABLE_MINIO}" != true ]]; then
+    echo "[ERROR] langfuse (reuse mode) requires MinIO to be selected explicitly (S3/Blob store)."
+    echo "        Use: ./start.sh postgresql minio langfuse ..."
+    exit 1
+  fi
 fi
 
 # ============================================================
@@ -204,6 +252,8 @@ add_file "compose-${MQ}.yaml"
 [[ "${ENABLE_OTELCOL}" == true ]] && add_file compose-otelcol.yaml
 [[ "${ENABLE_GOTENBERG}" == true ]] && add_file compose-gotenberg.yaml
 [[ "${ENABLE_JAMES}" == true ]] && add_file compose-james.yaml
+# Langfuse：web + worker + ClickHouse；存储复用已有的 compose-postgresql / redis / minio
+[[ "${ENABLE_LANGFUSE}" == true || "${ENABLE_LANGFUSE_STANDALONE}" == true ]] && add_file compose-langfuse.yaml
 
 APP_FILE="${COMPOSE_DIR}/compose-bytedesk.yaml"
 if [[ "${TARGET}" == "all" && ! -f "${APP_FILE}" ]]; then
@@ -263,6 +313,73 @@ env_key_defined() {
 }
 
 # ============================================================
+# Langfuse 环境准备（规划 2026-11-30 §4.2 / Q8）
+# - PostgreSQL / Redis / MinIO 复用已有 bytedesk-* 服务：仅从 .env 已有的 POSTGRES_*/REDIS_PASSWORD
+#   派生非密钥连接参数（不自动生成任何密钥）；DATABASE_URL 指向 bytedesk-postgresql，
+#   REDIS_HOST 指向 redis-bytedesk，S3 指向 minio-bytedesk。
+# - SALT / ENCRYPTION_KEY / NEXTAUTH_SECRET / ClickHouse 密码 / MinIO 受限 key 必须由管理员提供，
+#   缺失时直接报错退出，不退化为不安全默认值。
+# - 已在 shell/.env 显式设置的值优先，脚本仅导出默认值（docker compose 的 env-file 已加载 .env）。
+# ============================================================
+require_env_value() {
+  local key="$1"
+  # shell 环境 > .env > 空
+  if [[ -n "${!key:-}" ]]; then
+    return 0
+  fi
+  if [[ -f "${SCRIPT_DIR}/.env" ]] && grep -Eq "^[[:space:]]*${key}=.+" "${SCRIPT_DIR}/.env"; then
+    return 0
+  fi
+  echo "[ERROR] Required Langfuse setting '${key}' is missing. Generate it per readme/readme.langfuse.md and put it in .env (or export it)."
+  return 1
+}
+
+prepare_langfuse_env() {
+  local missing=0
+  local required_admin=(
+    LANGFUSE_SALT
+    LANGFUSE_ENCRYPTION_KEY
+    LANGFUSE_NEXTAUTH_SECRET
+    LANGFUSE_CLICKHOUSE_PASSWORD
+    LANGFUSE_S3_ACCESS_KEY_ID
+    LANGFUSE_S3_SECRET_ACCESS_KEY
+  )
+  local k
+  for k in "${required_admin[@]}"; do
+    require_env_value "${k}" || missing=1
+  done
+
+  if [[ "${missing}" -ne 0 ]]; then
+    echo "[ERROR] Langfuse secrets incomplete; refusing to start a half-configured stack."
+    exit 1
+  fi
+
+  export LANGFUSE_IMAGE_TAG="${LANGFUSE_IMAGE_TAG:-4}"
+  export LANGFUSE_NEXTAUTH_URL="${LANGFUSE_NEXTAUTH_URL:-http://127.0.0.1:${LANGFUSE_WEB_PORT:-13010}}"
+
+  # 连接参数派生自已选 db=postgresql、核心 redis、已选 minio（复用已有 bytedesk-* 服务）
+  # 优先级与 inject_env 一致：shell 环境变量 > .env
+  local pg_user pg_password pg_port pg_db
+  pg_user="${POSTGRES_USER:-$(get_env_value POSTGRES_USER postgres)}"
+  pg_password="${POSTGRES_PASSWORD:-$(get_env_value POSTGRES_PASSWORD '')}"
+  pg_port="${POSTGRES_PORT:-$(get_env_value POSTGRES_PORT 5432)}"
+  pg_db="${LANGFUSE_POSTGRES_DB:-$(get_env_value LANGFUSE_POSTGRES_DB langfuse)}"
+  if [[ -z "${pg_password}" ]]; then
+    echo "[ERROR] POSTGRES_PASSWORD in .env is empty; cannot derive LANGFUSE_DATABASE_URL."
+    exit 1
+  fi
+  export LANGFUSE_POSTGRES_DB="${pg_db}"
+  # Langfuse 使用独立 database（默认 langfuse），由 ensure_langfuse_database 创建并设 timezone=UTC
+  export LANGFUSE_DATABASE_URL="${LANGFUSE_DATABASE_URL:-postgresql://${pg_user}:${pg_password}@bytedesk-postgresql:${pg_port}/${pg_db}}"
+  export LANGFUSE_REDIS_HOST="${LANGFUSE_REDIS_HOST:-redis-bytedesk}"
+  export LANGFUSE_REDIS_PASSWORD="${LANGFUSE_REDIS_PASSWORD:-${REDIS_PASSWORD:-$(get_env_value REDIS_PASSWORD '')}}"
+  # bytedesk 占用 redis database 0，Langfuse 默认使用 1
+  export LANGFUSE_REDIS_DB="${LANGFUSE_REDIS_DB:-1}"
+  export LANGFUSE_S3_ENDPOINT="${LANGFUSE_S3_ENDPOINT:-http://minio-bytedesk:9000}"
+  export LANGFUSE_S3_BUCKET="${LANGFUSE_S3_BUCKET:-langfuse}"
+}
+
+# ============================================================
 # 应用环境注入：优先级 shell 环境变量 > .env 显式配置 > 脚本注入
 # 注入结果写入 .env.app，供 docker compose 与 watchdog 后续使用
 # ============================================================
@@ -304,16 +421,16 @@ inject_app_env() {
   kb_user="$(get_env_value KINGBASE_DB_USER root)"
 
   case "${DB}" in
-    mysql)
-      inject_env SPRING_DATASOURCE_URL "jdbc:mysql://bytedesk-mysql:${mysql_port}/${mysql_database}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=GMT%2B8&nullCatalogMeansCurrent=true"
-      inject_env SPRING_DATASOURCE_USERNAME "${mysql_root_user}"
-      inject_env SPRING_DATASOURCE_PASSWORD "$(get_env_value MYSQL_ROOT_PASSWORD '')"
-      ;;
     postgresql)
       inject_env SPRING_DATASOURCE_URL "jdbc:postgresql://bytedesk-postgresql:${pg_port}/${pg_db}"
       inject_env SPRING_DATASOURCE_USERNAME "${pg_user}"
       inject_env SPRING_DATASOURCE_PASSWORD "$(get_env_value POSTGRES_PASSWORD '')"
       inject_env SPRING_DATASOURCE_DRIVER_CLASS_NAME "org.postgresql.Driver"
+      ;;
+    mysql)
+      inject_env SPRING_DATASOURCE_URL "jdbc:mysql://bytedesk-mysql:${mysql_port}/${mysql_database}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=GMT%2B8&nullCatalogMeansCurrent=true"
+      inject_env SPRING_DATASOURCE_USERNAME "${mysql_root_user}"
+      inject_env SPRING_DATASOURCE_PASSWORD "$(get_env_value MYSQL_ROOT_PASSWORD '')"
       ;;
     oracle)
       inject_env SPRING_DATASOURCE_URL "jdbc:oracle:thin:@bytedesk-oracle:1521/FREEPDB1"
@@ -504,6 +621,65 @@ ensure_postgresql_database() {
   echo "[WARN] Failed to auto-ensure PostgreSQL database '${db_name}' after ${tries} retries"
 }
 
+# ============================================================
+# Langfuse 复用模式：在已有 bytedesk-postgresql 上创建独立 database 并设 timezone=UTC
+# 规划 2026-11-30 §4.1：bytedesk PostgreSQL 为 Asia/Shanghai，Langfuse/Prisma 以 UTC 存时间，
+# 共用实例时区不一致可能导致 trace 时间戳偏移；独立 database + ALTER DATABASE ... SET timezone TO 'UTC' 修正。
+# 仅创建 database 与时区设置，不触碰 bytedesk 业务库；幂等（已存在则跳过）。
+# ============================================================
+ensure_langfuse_database() {
+  local db_user db_password db_name
+  db_user="${POSTGRES_USER:-$(get_env_value "POSTGRES_USER" "postgres")}"
+  db_password="${POSTGRES_PASSWORD:-$(get_env_value "POSTGRES_PASSWORD" "")}"
+  db_name="${LANGFUSE_POSTGRES_DB:-$(get_env_value "LANGFUSE_POSTGRES_DB" "langfuse")}"
+
+  if [[ -z "${db_password}" ]]; then
+    echo "[WARN] POSTGRES_PASSWORD is empty, skip auto database ensure for langfuse"
+    return
+  fi
+
+  local check_sql="SELECT 1 FROM pg_database WHERE datname='${db_name}';"
+  local create_sql="CREATE DATABASE \"${db_name}\";"
+  local tz_sql="ALTER DATABASE \"${db_name}\" SET timezone TO 'UTC';"
+
+  local tries=30
+  local query_output=""
+  for ((i=1; i<=tries; i++)); do
+    query_output="$(docker compose \
+      "${ENV_FILE_ARGS[@]}" \
+      -p "${PROJECT_NAME}" \
+      "${middleware_files[@]}" \
+      exec -T bytedesk-postgresql sh -lc "PGPASSWORD='${db_password}' psql -h 127.0.0.1 -p ${POSTGRES_PORT:-5432} -U ${db_user} -d postgres -t -A -c \"${check_sql}\"" 2>/dev/null || true)"
+
+    query_output="$(echo "${query_output}" | tr -d '[:space:]')"
+    if [[ "${query_output}" == "1" ]]; then
+      break
+    fi
+
+    if docker compose \
+      "${ENV_FILE_ARGS[@]}" \
+      -p "${PROJECT_NAME}" \
+      "${middleware_files[@]}" \
+      exec -T bytedesk-postgresql sh -lc "PGPASSWORD='${db_password}' psql -h 127.0.0.1 -p ${POSTGRES_PORT:-5432} -U ${db_user} -d postgres -v ON_ERROR_STOP=1 -c \"${create_sql}\"" >/dev/null 2>&1; then
+      echo "[INFO] Langfuse database '${db_name}' created"
+      break
+    fi
+
+    sleep 2
+  done
+
+  # 时区设置（幂等；database 已存在时也执行，修正旧实例）
+  if docker compose \
+    "${ENV_FILE_ARGS[@]}" \
+    -p "${PROJECT_NAME}" \
+    "${middleware_files[@]}" \
+    exec -T bytedesk-postgresql sh -lc "PGPASSWORD='${db_password}' psql -h 127.0.0.1 -p ${POSTGRES_PORT:-5432} -U ${db_user} -d postgres -v ON_ERROR_STOP=1 -c \"${tz_sql}\"" >/dev/null 2>&1; then
+    echo "[INFO] Langfuse database '${db_name}' timezone set to UTC"
+  else
+    echo "[WARN] Failed to set timezone=UTC on Langfuse database '${db_name}'"
+  fi
+}
+
 ensure_oracle_database() {
   local sys_password db_name app_user app_user_password
   sys_password="$(get_env_value "ORACLE_PASSWORD" "")"
@@ -628,6 +804,13 @@ components_summary=""
 [[ "${ENABLE_OTELCOL}" == true ]] && components_summary="${components_summary} otelcol"
 [[ "${ENABLE_GOTENBERG}" == true ]] && components_summary="${components_summary} gotenberg"
 [[ "${ENABLE_JAMES}" == true ]] && components_summary="${components_summary} james"
+[[ "${ENABLE_LANGFUSE}" == true ]] && components_summary="${components_summary} langfuse"
+[[ "${ENABLE_LANGFUSE_STANDALONE}" == true ]] && components_summary="${components_summary} langfuse-standalone"
+
+# Langfuse 密钥/连接参数校验与派生（缺密钥时在启动前报错，不启动半配置栈）
+if [[ "${ENABLE_LANGFUSE}" == true || "${ENABLE_LANGFUSE_STANDALONE}" == true ]]; then
+  prepare_langfuse_env
+fi
 
 echo "[INFO] Starting stack: db=${DB}, mq=${MQ}, target=${TARGET}, project=${PROJECT_NAME},${components_summary:- no extra components}"
 
@@ -651,11 +834,11 @@ fi
 
 # 3) 自动建库
 case "${DB}" in
-  mysql)
-    ensure_mysql_database
-    ;;
   postgresql)
     ensure_postgresql_database
+    ;;
+  mysql)
+    ensure_mysql_database
     ;;
   oracle)
     ensure_oracle_database
@@ -664,6 +847,11 @@ case "${DB}" in
     ensure_kingbase_database
     ;;
 esac
+
+# 3b) Langfuse：在已有 PostgreSQL 上创建独立 database（timezone=UTC），两种关键字均需要
+if [[ "${ENABLE_LANGFUSE}" == true || "${ENABLE_LANGFUSE_STANDALONE}" == true ]]; then
+  ensure_langfuse_database
+fi
 
 # 4) James 邮件域/账号自动初始化（幂等）
 if [[ "${ENABLE_JAMES}" == true ]]; then

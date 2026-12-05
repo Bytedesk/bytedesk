@@ -27,7 +27,7 @@ import lombok.Data;
  *
  * <p>特有字段：</p>
  * <ul>
- *   <li>{@code enableThinking}：zai-sdk {@code ChatThinking} type=enabled/disabled。
+ *   <li>{@code enableThinking}：对应 REST 请求体 {@code thinking.type}=enabled/disabled。
  *       语义与 DashScope 不同——智谱 API 允许显式关闭，故此处为三态：null=不设置该参数，
  *       true/false=显式开启/关闭（ZhipuaiService 默认按 robot.llm.thinking 显式设置）。</li>
  * </ul>
@@ -52,13 +52,13 @@ public class ZhipuaiChatOptions implements ToolCallingChatOptions {
 
     private List<String> stopSequences;
 
-    // ---- 思考模式（zai-sdk ChatThinking type=enabled/disabled）----
+    // ---- 思考模式（REST thinking.type=enabled/disabled）----
     // 三态：null=不设置 thinking 参数；true=enabled；false=disabled。
     private Boolean enableThinking;
 
     /**
      * 工具选择模式（规划 G8）：auto / none / required，
-     * 透传至 zai-sdk ChatCompletionCreateParams.toolChoice；null=不设置（默认 auto）。
+     * 透传至 REST 请求体 toolChoice；null=不设置（默认 auto）。
      */
     private String toolChoice;
 
@@ -82,6 +82,9 @@ public class ZhipuaiChatOptions implements ToolCallingChatOptions {
                 .temperature(from.getTemperature())
                 .maxTokens(from.getMaxTokens())
                 .topP(from.getTopP())
+                .topK(from.getTopK())
+                .frequencyPenalty(from.getFrequencyPenalty())
+                .presencePenalty(from.getPresencePenalty())
                 .stopSequences(from.getStopSequences() != null ? new ArrayList<>(from.getStopSequences()) : null)
                 .enableThinking(from.getEnableThinking())
                 .toolChoice(from.getToolChoice())
@@ -123,6 +126,9 @@ public class ZhipuaiChatOptions implements ToolCallingChatOptions {
                 .temperature(this.temperature)
                 .maxTokens(this.maxTokens)
                 .topP(this.topP)
+                .topK(this.topK)
+                .frequencyPenalty(this.frequencyPenalty)
+                .presencePenalty(this.presencePenalty)
                 .stopSequences(this.stopSequences != null ? new ArrayList<>(this.stopSequences) : null)
                 .enableThinking(this.enableThinking)
                 .toolChoice(this.toolChoice)
@@ -288,6 +294,9 @@ public class ZhipuaiChatOptions implements ToolCallingChatOptions {
                 this.options.setTemperature(zhipuaiOptions.getTemperature());
                 this.options.setMaxTokens(zhipuaiOptions.getMaxTokens());
                 this.options.setTopP(zhipuaiOptions.getTopP());
+                this.options.setTopK(zhipuaiOptions.getTopK());
+                this.options.setFrequencyPenalty(zhipuaiOptions.getFrequencyPenalty());
+                this.options.setPresencePenalty(zhipuaiOptions.getPresencePenalty());
                 this.options.setStopSequences(zhipuaiOptions.getStopSequences() != null
                         ? new ArrayList<>(zhipuaiOptions.getStopSequences()) : null);
                 this.options.setEnableThinking(zhipuaiOptions.getEnableThinking());

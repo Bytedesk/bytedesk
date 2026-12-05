@@ -14,6 +14,11 @@
 package com.bytedesk.core.push;
 
 import java.util.Optional;
+import java.util.Locale;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
@@ -39,6 +44,7 @@ public class PushService {
     private final PushFilterService pushFilterService;
     private final PushSendService pushSendService;
     private final PushExpireCacheService pushExpireCacheService;
+    private final PushCodeAttemptService pushCodeAttemptService;
    
     /**
      * 发送验证码
@@ -51,67 +57,64 @@ public class PushService {
      * 验证验证码
      */
     public Boolean validateCode(String receiver, String code, HttpServletRequest request) {
-        // 参数非空校验
-        Assert.hasText(receiver, "Receiver cannot be null or empty");
-        Assert.hasText(code, "Code cannot be null or empty");
-        Assert.notNull(request, "HttpServletRequest cannot be null");
-        log.info("validate code for receiver: {}, code: {}", receiver, code);
-        
-        Optional<PushEntity> pushOptional = findByStatusAndReceiverAndContent(PushStatusEnum.PENDING.name(), receiver, code);
-        if (pushOptional.isPresent()) {
-            PushEntity push = pushOptional.get();
-            push.setStatus(PushStatusEnum.CONFIRMED.name());
-            pushRepository.save(push);
-
-            // 从过期队列移除，避免后续重复处理
-            try {
-                pushExpireCacheService.remove(push.getUid());
-            } catch (Exception e) {
-                log.warn("push expire cache remove failed, uid={}", push.getUid(), e);
-            }
-            
-            // 清除IP发送时间限制
-            String ip = IpUtils.getClientIp(request);
-            pushFilterService.removeIpLastSentTime(ip);
-            
-            return true;
-        } else {
-            log.info("No matching push record found for receiver: {}, code: {}", receiver, code);
-        }
-        return false;
+        return verifyCode(receiver, null, code, request);
     }
 
     public Boolean validateCode(String receiver, String country, String code, HttpServletRequest request) {
-        Assert.hasText(receiver, "Receiver cannot be null or empty");
-        Assert.hasText(code, "Code cannot be null or empty");
+        return verifyCode(receiver, CountryCodeUtils.normalize(country), code, request);
+    }
+
+    private boolean verifyCode(String receiver, String country, String code, HttpServletRequest request) {
         Assert.notNull(request, "HttpServletRequest cannot be null");
-        String normalizedCountry = CountryCodeUtils.normalize(country);
-        log.info("validate code for receiver: {}, country: {}, code: {}", receiver, normalizedCountry, code);
-
-        Optional<PushEntity> pushOptional = findByStatusAndReceiverAndCountryAndContent(
-                PushStatusEnum.PENDING.name(),
-                receiver,
-                normalizedCountry,
-                code);
-        if (pushOptional.isPresent()) {
-            PushEntity push = pushOptional.get();
-            push.setStatus(PushStatusEnum.CONFIRMED.name());
-            pushRepository.save(push);
-
+        if (!StringUtils.hasText(receiver) || receiver.length() > 254
+                || !StringUtils.hasText(code) || code.length() > 128) {
+            log.debug("Verification rejected: missing identity or invalid code format");
+            return false;
+        }
+        String identity = receiver.trim();
+        try {
+            String reservation = pushCodeAttemptService.reserve(identity, country);
+            Optional<PushEntity> candidate = country == null
+                    ? pushRepository.findTopByStatusAndReceiverAndContentOrderByUpdatedAtDesc(
+                            PushStatusEnum.PENDING.name(), identity, code)
+                    : findByStatusAndReceiverAndCountryAndContent(PushStatusEnum.PENDING.name(), identity, country, code);
+            if (!pushCodeAttemptService.complete(reservation, candidate.orElse(null))) {
+                log.debug("Verification rejected");
+                return false;
+            }
+            PushEntity push = candidate.orElseThrow();
+            ZonedDateTime now = ZonedDateTime.now();
+            ZonedDateTime oldest = now.minusNanos(
+                    PushExpireCacheService.getExpireTtlMillis(push.getType()) * 1_000_000L);
+            if (pushRepository.consumeCode(push.getId(), push.getVersion(), now, oldest) != 1) {
+                log.debug("Verification rejected: code changed or was already consumed");
+                return false;
+            }
             try {
                 pushExpireCacheService.remove(push.getUid());
-            } catch (Exception e) {
-                log.warn("push expire cache remove failed, uid={}", push.getUid(), e);
+                pushFilterService.removeIpLastSentTime(IpUtils.getClientIp(request));
+            } catch (DataAccessException e) {
+                log.warn("Verified code cache cleanup failed, uid={}, error={}",
+                        push.getUid(), e.getClass().getSimpleName());
             }
-
-            String ip = IpUtils.getClientIp(request);
-            pushFilterService.removeIpLastSentTime(ip);
-
             return true;
+        } catch (PushCodeVerificationException e) {
+            if (e.isLocked()) {
+                ZonedDateTime before = Instant.ofEpochMilli(e.getRevokedBefore()).atZone(ZoneOffset.UTC);
+                try {
+                    if (country == null) {
+                        pushRepository.revokeEmailCodes(identity.toLowerCase(Locale.ROOT), before);
+                    } else {
+                        pushRepository.revokeMobileCodes(identity, country, before);
+                    }
+                } catch (DataAccessException failure) {
+                    log.error("Failed to revoke locked verification codes: {}", failure.getClass().getSimpleName());
+                    throw new PushCodeVerificationException(0);
+                }
+                log.debug("Verification rejected: attempt budget exhausted");
+            }
+            throw e;
         }
-
-        log.info("No matching push record found for receiver: {}, country: {}, code: {}", receiver, normalizedCountry, code);
-        return false;
     }
 
     /**
@@ -122,10 +125,6 @@ public class PushService {
     }
 
     // =============== 内部辅助方法 ===============
-
-    private Optional<PushEntity> findByStatusAndReceiverAndContent(String status, String receiver, String content) {
-        return pushRepository.findByStatusAndReceiverAndContent(status, receiver, content);
-    }
 
     private Optional<PushEntity> findByStatusAndReceiverAndCountryAndContent(String status, String receiver, String country, String content) {
         Optional<PushEntity> pushOptional = pushRepository.findTopByStatusAndReceiverAndCountryAndContentOrderByUpdatedAtDesc(

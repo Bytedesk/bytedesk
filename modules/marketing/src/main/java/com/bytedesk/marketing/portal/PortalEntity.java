@@ -33,6 +33,7 @@ import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import lombok.ToString;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
@@ -47,6 +48,7 @@ import lombok.experimental.SuperBuilder;
  */
 @Entity
 @Data
+@ToString(exclude = {"contentMarkdown", "contentHtml"})
 @SuperBuilder
 @Accessors(chain = true)
 @EqualsAndHashCode(callSuper = true)

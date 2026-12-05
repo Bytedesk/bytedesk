@@ -27,6 +27,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import com.bytedesk.ai.llm_provider.LlmProviderApiStyleEnum;
 import com.bytedesk.ai.llm_provider.LlmProviderEntity;
 import com.bytedesk.ai.llm_provider.LlmProviderRestService;
 import com.bytedesk.ai.provider.openai.OpenAiCompatibleModelFactory;
@@ -124,6 +125,11 @@ public class SpringAICustomService extends BaseSpringAIService {
 
         LlmProviderEntity provider = llmProviderOptional.get();
 
+        // apiStyle=RESPONSES 的供应商不得经本服务发送 /chat/completions：
+        // 本服务只发 Chat Completions，静默降级会把用户请求送往错误协议。
+        // 该校验放在下方宽泛 catch 之外，确保异常原样上抛（规划 2026-12-03 §3.2）。
+        rejectResponsesApiStyle(provider);
+
         try {
             // 创建选项
             OpenAiChatOptions options = createDynamicOptions(llm, robot, messageProtobufQuery);
@@ -140,6 +146,24 @@ public class SpringAICustomService extends BaseSpringAIService {
             log.error("Failed to create dynamic chat model for provider {}, using default chat model",
                     provider.getUid(), e);
             return defaultChatModel;
+        }
+    }
+
+    /**
+     * 供应商显式配置为 Responses 风格时拒绝构建 Chat Completions 模型。
+     *
+     * <p>正常情况下 {@code type=openai} 供应商由 {@code SpringAIOpenaiService} 处理，不会到达这里；
+     * 但若注册异常、供应商类型与 {@code textProvider} 不一致，或 {@code type != openai} 的记录库内
+     * 残留 {@code apiStyle=RESPONSES}，都会落到本服务。此时必须明确失败，而不是把请求悄悄改发
+     * {@code /chat/completions}。</p>
+     *
+     * @throws IllegalStateException 供应商 {@code apiStyle} 为 {@code RESPONSES}
+     */
+    private static void rejectResponsesApiStyle(LlmProviderEntity provider) {
+        if (provider != null && LlmProviderApiStyleEnum.isResponses(provider.getApiStyle())) {
+            throw new IllegalStateException("Provider " + provider.getUid() + " has apiStyle=RESPONSES but was routed to the"
+                    + " OpenAI-compatible Chat Completions service (type=" + provider.getType()
+                    + "); Responses API requests are not sent over /chat/completions");
         }
     }
 

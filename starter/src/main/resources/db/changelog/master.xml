@@ -48,4 +48,16 @@
          修复启动同步 @Tool 描述时报 1406 Data too long for column 'description' 导致启动失败 -->
     <include file="db/changelog/migration/261128_widen_ai_tool_text_columns.xml" />
 
+    <!-- 对话轨迹共用存储（airline/retail 统一 run/event 表）+ airline 历史轨迹复制到 scene=AIRLINE
+         规划：docs/plans/2026-11-28-shared-conversation-trace-plan.md §4.3 -->
+    <include file="db/changelog/migration/261128_add_shared_trace_tables.xml" />
+
+    <!-- LLM 供应商对话接口 API 风格（Chat Completions / Responses 可选接入）
+         规划：docs/plans/2026-12-01-openai-responses-api-opt-in-plan.md §3.6 -->
+    <include file="db/changelog/migration/261201_add_ai_provider_api_style.xml" />
+
+    <!-- IP 黑名单平台级拦截：每个 Servlet HTTP 请求从主库查询平台级规则，补 ip+level_type / level_type 索引
+         规划：docs/plans/2026-12-03-ip-blacklist-platform-level-enforcement-plan.md §5.2 -->
+    <include file="db/changelog/migration/261203_add_ip_black_indexes.xml" />
+
 </databaseChangeLog>

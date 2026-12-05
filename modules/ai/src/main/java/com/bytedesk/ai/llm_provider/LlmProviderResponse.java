@@ -38,6 +38,10 @@ public class LlmProviderResponse extends BaseResponse {
     private String description;
     // 
     private String type;
+
+    /** 对话接口 API 风格：CHAT_COMPLETIONS / RESPONSES */
+    private String apiStyle;
+
     //
     private String baseUrl;
     private String apiKey;

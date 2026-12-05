@@ -1,22 +1,23 @@
 services:
-  bytedesk-mysql:
-    image: mysql:9.3.0
-    container_name: mysql-bytedesk
+  bytedesk-postgresql:
+    image: postgres:17
+    container_name: postgresql-bytedesk
     environment:
-      MYSQL_DATABASE: bytedesk
-      MYSQL_ROOT_PASSWORD: r8FqfdbWUaN3
-      TZ: Asia/Shanghai  # 添加这一行
+      POSTGRES_DB: bytedesk
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: r8FqfdbWUaN3
+      TZ: Asia/Shanghai
     ports:
-      - "13306:3306"
+      - "15432:5432"
     volumes:
-      - mysql_data:/var/lib/mysql
+      - postgresql_data:/var/lib/postgresql/data
     networks:
       - bytedesk-network
-    # healthcheck:
-    #   test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p$MYSQL_ROOT_PASSWORD"]
-    #   interval: 10s
-    #   timeout: 5s
-    #   retries: 5
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d bytedesk"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   bytedesk-redis:
     image: redis:8.2.1
@@ -116,7 +117,7 @@ services:
   # http://localhost:19000 - MinIO Console
   # http://localhost:19001 - MinIO API
   bytedesk-minio:
-    image: minio/minio:RELEASE.2025-07-31T00-00-00Z
+    image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z
     container_name: minio-bytedesk
     environment:
       - MINIO_ROOT_USER=minioadmin
@@ -143,13 +144,13 @@ services:
     # mage: registry.cn-hangzhou.aliyuncs.com/bytedesk/bytedesk-ce:latest # aliyun community
     container_name: bytedesk
     depends_on:
-      - bytedesk-mysql
+      - bytedesk-postgresql
       - bytedesk-redis
       - bytedesk-ollama
       - bytedesk-elasticsearch
       - bytedesk-artemis
       - bytedesk-minio
-      # bytedesk-mysql:
+      # bytedesk-postgresql:
       #   condition: service_healthy
       # bytedesk-redis:
       #   condition: service_healthy
@@ -165,7 +166,7 @@ services:
       # bytedesk config
       BYTEDESK_DEBUG: "false"
       # open profile 数据源类型：mysql / postgresql / oracle / kingbase / h2
-      BYTEDESK_DATASOURCE_ACTIVE: mysql
+      BYTEDESK_DATASOURCE_ACTIVE: postgresql
       # 申请licenseKey
       # https://www.weiyuai.cn/docs/zh-CN/docs/faq#%E9%97%AE%E9%A2%9813%E5%A6%82%E4%BD%95%E8%8E%B7%E5%8F%96%E8%AF%95%E7%94%A8%E7%89%88license
       BYTEDESK_LICENSE_KEY: 
@@ -254,8 +255,8 @@ services:
       BYTEDESK_JWT_EXPIRATION: 2592000000
       BYTEDESK_JWT_REFRESH_TOKEN_EXPIRATION: 5184000000
        # db config
-      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-bytedesk:3306/bytedesk?useUnicode=true&characterEncoding=UTF-8&serverTimezone=GMT%2B8&nullCatalogMeansCurrent=true
-      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgresql-bytedesk:5432/bytedesk
+      SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: r8FqfdbWUaN3
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
       # redis config
@@ -302,7 +303,7 @@ services:
       # BYTEDESK_WATERMARK_IMAGE_ONLY: "true"
       # BYTEDESK_WATERMARK_MIN_IMAGE_SIZE: 100
       # BYTEDESK_WATERMARK_MAX_IMAGE_SIZE: 5000
-      # MinIO配置（当使用MinIO时）
+      # 对象存储配置：BYTEDESK_STORAGE_PROVIDER=local（本地）/ s3（MinIO/RustFS）/ tencent（腾讯云 COS，企业版，密钥见 BYTEDESK_TENCENT_*）
       BYTEDESK_STORAGE_PROVIDER: local
       BYTEDESK_STORAGE_ENDPOINT: http://bytedesk-minio:9000  # Docker内部通信使用服务名
       BYTEDESK_STORAGE_ACCESS_KEY: minioadmin
@@ -570,7 +571,6 @@ services:
       WECHAT_PAY_CERTPATH: ''
       # 阿里云访问密钥（短信与 OSS 共用），获取 https://ram.console.aliyun.com/profile/access-keys
       # 2026-11 统一 bytedesk.aliyun.* 前缀后环境变量同步改为 BYTEDESK_ALIYUN_* 命名
-      BYTEDESK_ALIYUN_ENABLED: ${BYTEDESK_ALIYUN_ENABLED:-false}
       BYTEDESK_ALIYUN_REGION_ID: ${BYTEDESK_ALIYUN_REGION_ID:-cn-hangzhou}
       BYTEDESK_ALIYUN_ACCESS_KEY_ID: ${BYTEDESK_ALIYUN_ACCESS_KEY_ID:-}
       BYTEDESK_ALIYUN_ACCESS_KEY_SECRET: ${BYTEDESK_ALIYUN_ACCESS_KEY_SECRET:-}
@@ -581,6 +581,13 @@ services:
       BYTEDESK_ALIYUN_SMS_SIGN_NAME: ${BYTEDESK_ALIYUN_SMS_SIGN_NAME:-}
       #阿里云短信服务的模板Code，可以在控制台找到
       BYTEDESK_ALIYUN_SMS_TEMPLATE_CODE: ${BYTEDESK_ALIYUN_SMS_TEMPLATE_CODE:-}
+      # Tencent COS / 腾讯云 COS（企业版）：设 BYTEDESK_STORAGE_PROVIDER=tencent 启用，密钥在此配置
+      # 文档 https://cloud.tencent.com/document/product/436/10199
+      BYTEDESK_TENCENT_SECRET_ID: ${BYTEDESK_TENCENT_SECRET_ID:-}
+      BYTEDESK_TENCENT_SECRET_KEY: ${BYTEDESK_TENCENT_SECRET_KEY:-}
+      BYTEDESK_TENCENT_BUCKET_NAME: ${BYTEDESK_TENCENT_BUCKET_NAME:-}
+      BYTEDESK_TENCENT_BUCKET_LOCATION: ${BYTEDESK_TENCENT_BUCKET_LOCATION:-ap-shanghai}
+      BYTEDESK_TENCENT_BUCKET_DOMAIN: ${BYTEDESK_TENCENT_BUCKET_DOMAIN:-}
       # Artemis JMS 配置
       SPRING_ARTEMIS_MODE: embedded
       # SPRING_ARTEMIS_MODE: native
@@ -623,8 +630,8 @@ services:
       - bytedesk-network
 
 volumes:
-  mysql_data:
-    name: bytedesk_mysql_data
+  postgresql_data:
+    name: bytedesk_postgresql_data17
   redis_data:
     name: bytedesk_redis_data
   elasticsearch_data:

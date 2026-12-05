@@ -44,8 +44,9 @@ import lombok.extern.slf4j.Slf4j;
  * 注意：uploadDir（Path Bean）在启动时确定后不再变更——运行时修改目录仅对
  * 「保存后新解析的 Path 使用方」生效（DiskTransferService 每次调用 uploadConfig.uploadDir()），
  * UploadRestService 等持有启动时 Path 的组件仍写入原目录；前端保存后有提示文案说明。
- * 对象存储（provider/endpoint/凭据等）由 enterprise UploadMinioService 感知
- * BytedeskProperties 变化后重建客户端，实现完整热更新（见 UploadMinioService）。
+ * 对象存储（provider/endpoint/凭据等）由 core UploadMinioService（S3/MinIO，社区版可用）感知
+ * BytedeskProperties 变化后重建客户端，实现完整热更新（见 UploadMinioService）；
+ * provider=tencent 时由 enterprise/core 的 TencentCosUploadStorageService 按同一机制接管（腾讯云 COS 密钥不在此处，见 thirdparty-tencent.properties）。
  */
 @Slf4j
 @Component

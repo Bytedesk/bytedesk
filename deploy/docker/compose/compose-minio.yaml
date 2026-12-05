@@ -10,7 +10,7 @@ services:
   # http://localhost:19000 - MinIO API
   # http://localhost:19001 - MinIO Console
   bytedesk-minio:
-    image: minio/minio:latest
+    image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z
     container_name: minio-bytedesk
     restart: always
     environment:

@@ -17,11 +17,14 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.deepseek.DeepSeekChatModel;
 import org.springframework.ai.deepseek.DeepSeekChatOptions;
 import org.springframework.ai.deepseek.api.DeepSeekApi;
+import org.springframework.ai.openai.responses.OpenAiResponsesChatOptions;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
@@ -31,6 +34,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.bytedesk.ai.llm_provider.LlmProviderEntity;
 import com.bytedesk.ai.llm_provider.LlmProviderRestService;
+import com.bytedesk.ai.provider.openai.OpenAiResponsesModelFactory;
+import com.bytedesk.ai.provider.openai.ResponsesApiStyleSupport;
 import com.bytedesk.ai.robot.RobotLlm;
 import com.bytedesk.ai.robot.RobotProtobuf;
 import com.bytedesk.ai.springai.config.AcceptEncodingIdentityRestClientCustomizer;
@@ -54,12 +59,14 @@ public class SpringAIDeepseekService extends BaseSpringAIService {
             @Qualifier("deepseekChatModel") ObjectProvider<DeepSeekChatModel> defaultChatModelProvider,
             TokenUsageHelper tokenUsageHelper,
             RestClient.Builder restClientBuilder,
-            AcceptEncodingIdentityRestClientCustomizer acceptEncodingIdentityRestClientCustomizer) {
+            AcceptEncodingIdentityRestClientCustomizer acceptEncodingIdentityRestClientCustomizer,
+            OpenAiResponsesModelFactory responsesModelFactory) {
         this.llmProviderRestService = llmProviderRestService;
         this.defaultChatModel = defaultChatModelProvider.getIfAvailable();
         this.tokenUsageHelper = tokenUsageHelper;
         this.restClientBuilder = restClientBuilder;
         this.acceptEncodingIdentityRestClientCustomizer = acceptEncodingIdentityRestClientCustomizer;
+        this.responsesModelFactory = responsesModelFactory;
     }
 
     private final LlmProviderRestService llmProviderRestService;
@@ -71,6 +78,63 @@ public class SpringAIDeepseekService extends BaseSpringAIService {
     private final RestClient.Builder restClientBuilder;
 
     private final AcceptEncodingIdentityRestClientCustomizer acceptEncodingIdentityRestClientCustomizer;
+
+    /** Responses 链路：供应商 {@code apiStyle=RESPONSES} 时复用 OpenAI Responses SDK client 工厂。 */
+    private final OpenAiResponsesModelFactory responsesModelFactory;
+
+    /**
+     * 请求级 ChatModel + ChatOptions 对：二者必须来自同一 API 风格（Responses / Chat Completions），
+     * 保证模型与 Prompt options 类型匹配。
+     */
+    record DeepseekRequest(ChatModel model, ChatOptions options) {
+    }
+
+    /**
+     * 构造请求级 ChatModel + ChatOptions（按 apiStyle 成对分流）。
+     *
+     * <p>Responses：DeepSeek Responses API 以 OpenAI 兼容形式实现，端点为根路径 {@code /responses}
+     * （无版本段），baseUrl 归一化见 {@link ResponsesApiStyleSupport#resolveResponsesBaseUrl}；
+     * API Key 为空时<b>不回退</b>默认模型（默认模型指向另一套连接配置）。
+     * provider 缺失时无法得知其协议，保持既有回退语义（走 Chat Completions 默认模型）。</p>
+     *
+     * @throws IllegalStateException apiStyle=RESPONSES 但 API Key 为空，或库内 apiStyle 非法
+     */
+    private DeepseekRequest createDeepseekRequest(RobotLlm llm, RobotProtobuf robot,
+            MessageProtobuf messageProtobufQuery) {
+        Optional<LlmProviderEntity> llmProviderOptional = llm != null && llm.getTextProviderUid() != null
+                ? llmProviderRestService.findByUid(llm.getTextProviderUid()) : Optional.empty();
+        if (llmProviderOptional.isPresent() && ResponsesApiStyleSupport.isResponses(llmProviderOptional.get())) {
+            return createResponsesRequest(llmProviderOptional.get(), llm, robot, messageProtobufQuery);
+        }
+        DeepSeekChatModel chatModel = createDeepseekChatModel(llm);
+        DeepSeekChatOptions options = createDeepseekOptions(llm, robot, messageProtobufQuery);
+        return new DeepseekRequest(chatModel, options);
+    }
+
+    /** Responses 链路：options 写入连接信息后，client 由工厂按供应商复用。 */
+    private DeepseekRequest createResponsesRequest(LlmProviderEntity provider, RobotLlm llm, RobotProtobuf robot,
+            MessageProtobuf messageProtobufQuery) {
+        if (!StringUtils.hasText(provider.getApiKey())) {
+            throw new IllegalStateException("Provider " + provider.getUid()
+                    + " has apiStyle=RESPONSES but no API key configured; refusing to fall back to the default model");
+        }
+        OpenAiResponsesChatOptions base = ResponsesApiStyleSupport.buildResponsesOptions(llm);
+        if (base == null) {
+            throw new IllegalStateException("Failed to create Responses options for provider " + provider.getUid());
+        }
+        OpenAiResponsesChatOptions options = applyRobotToolCallbacks(base, llm, robot, messageProtobufQuery);
+        String baseUrl = ResponsesApiStyleSupport.resolveResponsesBaseUrl(provider.getType(), provider.getBaseUrl());
+        OpenAiResponsesChatOptions resolved = OpenAiResponsesModelFactory.withConnection(options, baseUrl,
+                provider.getApiKey());
+        // model 默认 options 只携带连接信息与模型参数（不含工具）：Spring AI 合并 ChatOptions 时对
+        // toolCallbacks 是 addAll 拼接而非覆盖，模型默认与 prompt 运行时各带一份会让同一工具被发送两份，
+        // 严格校验的端点（如 DeepSeek Responses）直接拒绝：400 "Tool names must be unique"。
+        OpenAiResponsesChatOptions modelOnlyOptions = OpenAiResponsesModelFactory.withConnection(
+                ResponsesApiStyleSupport.buildResponsesOptions(llm), baseUrl, provider.getApiKey());
+        log.info("Creating dynamic Deepseek responses model with provider: {} ({})", provider.getType(),
+                provider.getUid());
+        return new DeepseekRequest(responsesModelFactory.chatModel(provider, modelOnlyOptions), resolved);
+    }
 
     /**
      * 模型默认 options：仅模型参数，不含 toolCallbacks / toolContext。
@@ -193,18 +257,21 @@ public class SpringAIDeepseekService extends BaseSpringAIService {
             return "Deepseek service is not available";
         }
 
-        // 获取适当的模型实例
-        DeepSeekChatModel chatModel = createDeepseekChatModel(llm);
+        // 获取适当的模型实例 + 匹配的 options（Responses/Chat Completions 成对）。
+        // 配置非法时抛出 IllegalStateException，纳入下方 try 以保证失败也记录用量并返回标准错误
         try {
-            Prompt requestPrompt = prompt;
-            DeepSeekChatOptions customOptions = createDeepseekOptions(llm);
-            if (customOptions != null) {
-                requestPrompt = processPromptWithOptions(prompt, customOptions);
-            }
-            var chatClient = createChatClient(chatModel, requestPrompt, robot);
+            DeepseekRequest request = createDeepseekRequest(llm, robot, null);
+            Prompt requestPrompt = processPromptWithOptions(prompt, request.options());
+            var chatClient = createChatClient(request.model(), requestPrompt, robot);
             var response = invokePromptSync(chatClient, requestPrompt);
             tokenUsage = tokenUsageHelper.extractTokenUsage(response);
             success = true;
+            if (ResponsesApiStyleSupport.isIncompleteResponse(response)) {
+                success = false;
+                log.warn("Deepseek Responses sync call ended with status=incomplete, reason={} (model={}, provider={}); "
+                        + "partial text returned, usage recorded as unsuccessful",
+                        ResponsesApiStyleSupport.incompleteReason(response), llm.getTextModel(), llm.getTextProviderUid());
+            }
             return promptHelper.extractTextFromResponse(response);
         } catch (Exception e) {
             log.error("Deepseek API sync error", e);
@@ -237,10 +304,19 @@ public class SpringAIDeepseekService extends BaseSpringAIService {
             return;
         }
 
-        // 获取适当的模型实例（SSE 异步跨线程：visitorUid 经 prompt options 的 toolContext 显式传递）
-        DeepSeekChatModel chatModel = createDeepseekChatModel(llm);
+        // 获取适当的模型实例 + 匹配的 options（Responses/Chat Completions 成对；
+        // SSE 异步跨线程：visitorUid 经 options toolContext 显式传递）
+        DeepseekRequest request;
+        try {
+            request = createDeepseekRequest(llm, robot, messageProtobufQuery);
+        } catch (IllegalStateException e) {
+            // 显式选择 Responses 但配置非法：不静默改发其他协议，走统一 SSE 错误链路
+            log.error("Invalid Deepseek provider API style configuration", e);
+            sseMessageHelper.handleSseError(e, messageProtobufQuery, messageProtobufReply, emitter);
+            return;
+        }
 
-        if (chatModel == null) {
+        if (request.model() == null) {
             log.error("Failed to create Deepseek chat model and no default chat model available");
             // 使用sendStreamEndMessage方法替代重复的代码
             sseMessageHelper.sendStreamEndMessage(messageProtobufQuery, messageProtobufReply, emitter, 0, 0, 0, prompt,
@@ -259,13 +335,10 @@ public class SpringAIDeepseekService extends BaseSpringAIService {
                     I18Consts.I18N_THINKING);
 
             // 身份 options 仅作为 model 默认值时会被 runtime options 覆盖，须随 prompt 显式传递
-            Prompt requestPrompt = prompt;
-            DeepSeekChatOptions sseCustomOptions = createDeepseekOptions(llm, robot, messageProtobufQuery);
-            if (sseCustomOptions != null) {
-                requestPrompt = processPromptWithOptions(prompt, sseCustomOptions);
-            }
+            // options 类型与 model 同源（Responses / Chat Completions），避免 ResponsesRequestBuilder 强转失败
+            Prompt requestPrompt = processPromptWithOptions(prompt, request.options());
 
-            var chatClient = createChatClient(chatModel, requestPrompt, robot);
+            var chatClient = createChatClient(request.model(), requestPrompt, robot);
             String conversationId = extractConversationId(messageProtobufQuery);
             invokePromptStream(chatClient, requestPrompt, conversationId).subscribe(
                     response -> {
@@ -284,6 +357,15 @@ public class SpringAIDeepseekService extends BaseSpringAIService {
                                 // 提取token使用情况
                                 tokenUsage[0] = tokenUsageHelper.extractTokenUsage(response);
                                 success[0] = true;
+                                if (ResponsesApiStyleSupport.isIncompleteResponse(response)) {
+                                    // incomplete（如 max_output_tokens 截断）不是失败：已流出的文本有效、仍发 END；
+                                    // 但不记作完整成功，用量以 success=false 落账便于观测
+                                    success[0] = false;
+                                    log.warn("Deepseek Responses stream ended with status=incomplete, reason={} (model={}, provider={}); "
+                                            + "partial text delivered and END will be sent, usage recorded as unsuccessful",
+                                            ResponsesApiStyleSupport.incompleteReason(response), llm.getTextModel(),
+                                            llm.getTextProviderUid());
+                                }
                             }
                         } catch (Exception e) {
                             log.error("Deepseek API SSE error 1: ", e);

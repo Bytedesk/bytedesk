@@ -14,6 +14,7 @@
 package com.bytedesk.core.push.service;
 
 import java.util.Optional;
+import java.time.ZonedDateTime;
 
 import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
@@ -22,6 +23,7 @@ import com.bytedesk.core.constant.I18Consts;
 import com.bytedesk.core.constant.TypeConsts;
 import com.bytedesk.core.email_provider.EmailSendResult;
 import com.bytedesk.core.email_provider.EmailSendService;
+import com.bytedesk.core.exception.BusinessException;
 import com.bytedesk.core.ip.IpService;
 import com.bytedesk.core.ip.IpUtils;
 import com.bytedesk.core.push.PushEntity;
@@ -39,6 +41,7 @@ import com.bytedesk.core.sms_push.SmsPushSendService;
 import com.bytedesk.core.sms_push.SmsSendResult;
 import com.bytedesk.core.utils.Utils;
 import com.bytedesk.core.push.PushFilterService;
+import com.bytedesk.core.push.PushExpireCacheService;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -232,7 +235,18 @@ public class PushSendService {
         String country = push.getCountry();
         String type = push.getType();
 
-        log.info("Resending push to receiver: {}, type: {}, content: {}", receiver, type, content);
+        if (isEmailType(type) || isMobileType(type)) {
+            long ttl = PushExpireCacheService.getExpireTtlMillis(type);
+            if ((!PushStatusEnum.PENDING.name().equals(push.getStatus())
+                    && !PushStatusEnum.ERROR.name().equals(push.getStatus()))
+                    || push.getCreatedAt() == null
+                    || !push.getCreatedAt().plusNanos(ttl * 1_000_000L).isAfter(ZonedDateTime.now())) {
+                log.warn("Rejected resend of inactive verification code, uid={}", push.getUid());
+                throw new BusinessException(I18Consts.I18N_AUTH_CAPTCHA_EXPIRED);
+            }
+        }
+
+        log.info("Resending push, uid={}, type={}", push.getUid(), type);
 
         // 根据类型重新发送
         PushSendResult sendResult = resendByType(type, receiver, country, content);

@@ -16,14 +16,13 @@ package com.bytedesk.ai.provider.zhipuai;
 import org.springframework.util.StringUtils;
 
 /**
- * 智谱 AI (z-ai-sdk) baseUrl 规范化工具
+ * 智谱 AI (REST) baseUrl 规范化工具
  *
- * <p>背景：z-ai-sdk（ai.z.openapi.ZhipuAiClient）内部基于 Retrofit 实现，
- * 存在两个硬性约束：</p>
+ * <p>背景：早期基于 z-ai-sdk（Retrofit）实现，存在两个硬性约束；现虽已改为 RestClient 直连，
+ * 但为保持用户已配置的 baseUrl 兼容性，仍沿用同样的规范化规则：</p>
  * <ul>
- * <li>Retrofit 的 {@code Builder.baseUrl()} 要求 baseUrl 必须以 "/" 结尾，
- * 否则抛出 {@code IllegalArgumentException: baseUrl must end in /: ...}；</li>
- * <li>SDK 的各 API 接口均为相对路径（如 {@code @POST("embeddings")}），
+ * <li>{@code RestClient.Builder.baseUrl()} 同样要求 baseUrl 以 "/" 结尾；</li>
+ * <li>各 REST 接口均按相对路径拼接（如 {@code embeddings}），
  * 因此 baseUrl 必须包含版本段 "/v4/"，否则实际请求地址 404。</li>
  * </ul>
  *

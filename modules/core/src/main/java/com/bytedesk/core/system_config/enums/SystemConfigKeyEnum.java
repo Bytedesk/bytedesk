@@ -342,7 +342,7 @@ public enum SystemConfigKeyEnum {
             SystemConfigValueTypeEnum.STRING,
             SystemConfigGroupEnum.STORAGE,
             "存储类型",
-            "local：本地磁盘（社区版默认）；s3：S3 兼容对象存储（MinIO/RustFS/阿里云 OSS/腾讯云 COS 等，企业版功能）。切换不会自动迁移历史文件",
+            "local：本地磁盘（默认）；s3：S3 兼容对象存储（MinIO/RustFS 等，社区版可用）；tencent：腾讯云 COS（企业版功能，密钥在 thirdparty-tencent.properties 配置）；aliyun：阿里云 OSS（企业版功能，密钥在 thirdparty-aliyun.properties 配置）。切换不会自动迁移历史文件",
             1),
     STORAGE_ENDPOINT(
             SystemConfigConsts.KEY_STORAGE_ENDPOINT,

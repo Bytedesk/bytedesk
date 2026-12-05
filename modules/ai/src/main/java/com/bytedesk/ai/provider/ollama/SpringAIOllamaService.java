@@ -43,6 +43,7 @@ import com.bytedesk.core.llm.LlmProviderConstants;
 import com.bytedesk.core.message.MessageProtobuf;
 import com.bytedesk.core.message.content.RobotContent;
 
+import io.micrometer.observation.ObservationRegistry;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -52,10 +53,12 @@ public class SpringAIOllamaService extends BaseSpringAIService {
     public SpringAIOllamaService(
             LlmProviderRestService llmProviderRestService,
             @Qualifier("bytedeskOllamaChatModel") ObjectProvider<OllamaChatModel> defaultChatModelProvider,
-            TokenUsageHelper tokenUsageHelper) {
+            TokenUsageHelper tokenUsageHelper,
+            ObjectProvider<ObservationRegistry> observationRegistryProvider) {
         this.llmProviderRestService = llmProviderRestService;
         this.defaultChatModel = defaultChatModelProvider.getIfAvailable();
         this.tokenUsageHelper = tokenUsageHelper;
+        this.observationRegistry = observationRegistryProvider.getIfAvailable(() -> ObservationRegistry.NOOP);
     }
 
 
@@ -65,6 +68,12 @@ public class SpringAIOllamaService extends BaseSpringAIService {
 
     private final TokenUsageHelper tokenUsageHelper;
 
+    /**
+     * 多租户动态模型按 robot 每次请求新建，须显式传入同一 registry 才能在 ChatModel 层产生 span；
+     * registry 为单例，直接引用不引入并发问题。
+     */
+    private final ObservationRegistry observationRegistry;
+
 
     /**
      * 根据机器人配置创建动态的OllamaChatOptions
@@ -73,17 +82,38 @@ public class SpringAIOllamaService extends BaseSpringAIService {
      * @return 根据机器人配置创建的选项
      */
     private OllamaChatOptions createOllamaChatOptions(RobotLlm llm) {
+        return createOllamaChatOptions(llm, null, null);
+    }
+
+    /** 带访客身份的 options 构建（规划 2026-11-25 §4.1）：visitorUid 写入 toolContext。 */
+    private OllamaChatOptions createOllamaChatOptions(RobotLlm llm, RobotProtobuf robot,
+            MessageProtobuf messageProtobufQuery) {
+        OllamaChatOptions options = createModelOnlyOptions(llm);
+        if (options == null) {
+            return null;
+        }
+        return applyRobotToolCallbacks(options, llm, robot, messageProtobufQuery);
+    }
+
+    /**
+     * 模型默认 options：仅模型参数，不含 toolCallbacks / toolContext。
+     *
+     * <p>Spring AI 合并 ChatOptions 时对 toolCallbacks 是 addAll 拼接而非覆盖，模型默认与 prompt 运行时
+     * 各带一份会让同一工具被发送两份（严格校验的 provider 直接拒绝）。工具回调与请求级 toolContext
+     * 统一只由 prompt options 随请求传入。</p>
+     */
+    private OllamaChatOptions createModelOnlyOptions(RobotLlm llm) {
         if (llm == null || !StringUtils.hasText(llm.getTextModel())) {
             return null;
         }
         try {
-                return applyRobotToolCallbacks(OllamaChatOptions.builder()
+                return OllamaChatOptions.builder()
                     .model(llm.getTextModel())
                     .temperature(llm.getTemperature())
                     .numPredict(llm.getMaxTokens())
                     .topP(llm.getTopP())
                     .topK(llm.getTopK())
-                        .build(), llm);
+                        .build();
         } catch (Exception e) {
             log.error("Error creating Ollama options for model {}", llm.getTextModel(), e);
             return null;
@@ -113,7 +143,8 @@ public class SpringAIOllamaService extends BaseSpringAIService {
         try {
             // 使用默认的OllamaApi实例
             OllamaApi ollamaApi = createOllamaApi(llmProviderOptional.get().getBaseUrl());
-            OllamaChatOptions options = createOllamaChatOptions(llm);
+            // 模型默认 options 只携带模型参数（见 createModelOnlyOptions）：工具回调与 toolContext 由 prompt options 随请求传入
+            OllamaChatOptions options = createModelOnlyOptions(llm);
             if (options == null) {
                 log.warn("Failed to create Ollama options, using default chat model");
                 return defaultChatModel;
@@ -121,6 +152,7 @@ public class SpringAIOllamaService extends BaseSpringAIService {
             return OllamaChatModel.builder()
                     .ollamaApi(ollamaApi)
                     .options(options)
+                    .observationRegistry(observationRegistry)
                     .build();
         } catch (Exception e) {
             log.error("Failed to create dynamic Ollama chat model for provider {}, using default chat model",
@@ -293,9 +325,18 @@ public class SpringAIOllamaService extends BaseSpringAIService {
             sseMessageHelper.sendStreamStartMessage(messageProtobufQuery, messageProtobufReply, emitter,
                     I18Consts.I18N_THINKING);
 
-            var chatClient = createChatClient(chatModel, prompt, robot);
+            // 身份 options 仅作为 model 默认值时会被 runtime options 覆盖，须随 prompt 显式传递
+            // （SSE 异步跨线程：visitorUid 经 prompt options 的 toolContext 显式传递，不走 ThreadLocal）
+            Prompt requestPrompt = prompt;
+            OllamaChatOptions sseCustomOptions = createOllamaChatOptions(llm, robot, messageProtobufQuery);
+            if (sseCustomOptions != null) {
+                requestPrompt = processPromptWithOptions(prompt, sseCustomOptions);
+            }
+
+            // SSE 异步跨线程，conversationId 显式传递（不走 ThreadLocal）
             String conversationId = extractConversationId(messageProtobufQuery);
-            invokePromptStream(chatClient, prompt, conversationId).subscribe(
+            var chatClient = createChatClient(chatModel, requestPrompt, robot);
+            invokePromptStream(chatClient, requestPrompt, conversationId).subscribe(
                     response -> {
                         try {
                             if (response != null && !sseMessageHelper.isEmitterCompleted(emitter)) {

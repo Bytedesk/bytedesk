@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        对话轨迹共用存储（docs/plans/2026-11-28-shared-conversation-trace-plan.md §4）：
+        - bytedesk_trace_run：轨迹轮次（主键 run_uid，scene 隔离；scene + biz_run_id 唯一）
+        - bytedesk_trace_event：追加式轨迹事件（主键 event_uid；run_uid + seq 唯一）
+        - 把已存在的 airline 轨迹表数据复制到 scene=AIRLINE（维护窗口内一次性执行；幂等，可重复执行）
+        全部使用标准标签，兼容 MySQL / PostgreSQL / H2 / Oracle / KingBase；不修改旧的 airline changeset。
+    -->
+
+    <changeSet id="261128-60-create-trace-run-table" author="copilot">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="bytedesk_trace_run"/>
+            </not>
+        </preConditions>
+        <createTable tableName="bytedesk_trace_run">
+            <column name="run_uid" type="VARCHAR(64)">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="scene" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="thread_uid" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="owner_uid" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="biz_run_id" type="VARCHAR(128)"/>
+            <column name="kind" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="request_id" type="VARCHAR(80)"/>
+            <column name="user_message" type="clob"/>
+            <column name="started_at" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="ended_at" type="BIGINT"/>
+            <column name="run_status" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="integrity" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="integrity_note" type="VARCHAR(500)"/>
+            <column name="event_clock" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="payload_bytes" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="bytedesk_trace_run" columnNames="scene, biz_run_id"
+            constraintName="uk_trace_run_scene_biz"/>
+        <createIndex indexName="idx_trace_run_thread" tableName="bytedesk_trace_run" unique="false">
+            <column name="scene"/>
+            <column name="thread_uid"/>
+            <column name="started_at"/>
+            <column name="run_uid"/>
+        </createIndex>
+        <createIndex indexName="idx_trace_run_owner" tableName="bytedesk_trace_run" unique="false">
+            <column name="scene"/>
+            <column name="owner_uid"/>
+            <column name="started_at"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="261128-61-create-trace-event-table" author="copilot">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="bytedesk_trace_event"/>
+            </not>
+        </preConditions>
+        <createTable tableName="bytedesk_trace_event">
+            <column name="event_uid" type="VARCHAR(64)">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="run_uid" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="scene" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="thread_uid" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="seq" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="activity_uid" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="parent_activity_uid" type="VARCHAR(64)"/>
+            <column name="type" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="phase" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(24)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="agent_id" type="VARCHAR(32)"/>
+            <column name="step" type="INT"/>
+            <column name="attempt" type="INT"/>
+            <column name="tool_call_id" type="VARCHAR(128)"/>
+            <column name="occurred_at" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="duration_ms" type="BIGINT"/>
+            <column name="summary" type="VARCHAR(300)"/>
+            <column name="payload" type="clob">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="bytedesk_trace_event" columnNames="run_uid, seq"
+            constraintName="uk_trace_event_run_seq"/>
+        <createIndex indexName="idx_trace_event_run_seq" tableName="bytedesk_trace_event" unique="false">
+            <column name="run_uid"/>
+            <column name="seq"/>
+        </createIndex>
+        <createIndex indexName="idx_trace_event_thread" tableName="bytedesk_trace_event" unique="false">
+            <column name="scene"/>
+            <column name="thread_uid"/>
+            <column name="created_at"/>
+        </createIndex>
+    </changeSet>
+
+    <!-- 兼容 ddl-auto=update 已先建表但缺少 payload_bytes 列的存量环境 -->
+    <changeSet id="261128-62-add-trace-run-payload-bytes" author="copilot">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="bytedesk_trace_run"/>
+                <not>
+                    <columnExists tableName="bytedesk_trace_run" columnName="payload_bytes"/>
+                </not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_trace_run">
+            <column name="payload_bytes" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <!-- airline 历史轮次复制到共用表：旧表不存在时跳过；按主键幂等，可重复执行 -->
+    <changeSet id="261128-63-copy-airline-trace-runs" author="copilot">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="bytedesk_airline_trace_run"/>
+        </preConditions>
+        <sql splitStatements="false">
+            INSERT INTO bytedesk_trace_run
+                (run_uid, scene, thread_uid, owner_uid, biz_run_id, kind, request_id, user_message,
+                 started_at, ended_at, run_status, integrity, integrity_note, event_clock, payload_bytes,
+                 created_at, updated_at)
+            SELECT r.run_uid, 'AIRLINE', r.thread_uid, r.owner_uid, NULL, r.kind, r.request_id, r.user_message,
+                   r.started_at, r.ended_at, r.run_status, r.integrity, r.integrity_note, r.event_clock, 0,
+                   r.created_at, r.updated_at
+            FROM bytedesk_airline_trace_run r
+            WHERE NOT EXISTS (SELECT 1 FROM bytedesk_trace_run t WHERE t.run_uid = r.run_uid)
+        </sql>
+    </changeSet>
+
+    <!-- airline 历史事件复制到共用表：只复制其 run 已复制成功的事件，避免孤儿行 -->
+    <changeSet id="261128-64-copy-airline-trace-events" author="copilot">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="bytedesk_airline_trace_event"/>
+                <tableExists tableName="bytedesk_airline_trace_run"/>
+            </and>
+        </preConditions>
+        <sql splitStatements="false">
+            INSERT INTO bytedesk_trace_event
+                (event_uid, run_uid, scene, thread_uid, seq, activity_uid, parent_activity_uid, type, phase, status,
+                 agent_id, step, attempt, tool_call_id, occurred_at, duration_ms, summary, payload, created_at)
+            SELECT e.event_uid, e.run_uid, 'AIRLINE', e.thread_uid, e.seq, e.activity_uid, e.parent_activity_uid,
+                   e.type, e.phase, e.status, e.agent_id, e.step, e.attempt, e.tool_call_id, e.occurred_at,
+                   e.duration_ms, e.summary, e.payload, e.created_at
+            FROM bytedesk_airline_trace_event e
+            WHERE EXISTS (SELECT 1 FROM bytedesk_trace_run t WHERE t.run_uid = e.run_uid AND t.scene = 'AIRLINE')
+              AND NOT EXISTS (SELECT 1 FROM bytedesk_trace_event x WHERE x.event_uid = e.event_uid)
+        </sql>
+    </changeSet>
+
+</databaseChangeLog>

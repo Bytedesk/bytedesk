@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        为 bytedesk_ai_provider 增加 api_style 列（LLM 供应商对话接口 API 风格）。
+
+        背景：
+        - 规划：docs/plans/2026-12-01-openai-responses-api-opt-in-plan.md §3.6
+        - LlmProviderEntity 新增 apiStyle 字段，取值固定为枚举名 CHAT_COMPLETIONS / RESPONSES；
+          默认 CHAT_COMPLETIONS，存量行必须全部为 CHAT_COMPLETIONS 以保证行为不变；
+        - 仅 type=openai 允许 RESPONSES（由 LlmProviderRestService 校验），本迁移不涉及该约束。
+
+        说明：
+        - 全新数据库中 Liquibase 先于 JPA 执行：表尚不存在时 tableExists 不满足，MARK_RAN 跳过，
+          随后 Hibernate 依据实体（nullable=false + 默认值）直接建列，无需本迁移；
+        - 存量升级库：表已存在且无 api_style 列，执行 addColumn，默认值保证 NOT NULL 约束可满足；
+        - 若列已存在（例如手工加过），columnExists 前置条件不满足，MARK_RAN 跳过，幂等安全；
+        - 全部使用 Liquibase 标签（addColumn），类型由 Liquibase 按方言映射，兼容
+          MySQL / PostgreSQL / H2 / Oracle / KingBase；不含任何数据库专有 SQL。
+    -->
+
+    <changeSet id="261201-1-add-ai-provider-api-style" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="MARK_RAN">
+            <tableExists tableName="bytedesk_ai_provider" />
+            <not>
+                <columnExists tableName="bytedesk_ai_provider" columnName="api_style" />
+            </not>
+        </preConditions>
+        <comment>为 bytedesk_ai_provider 增加 api_style 列，记录对话接口 API 风格（CHAT_COMPLETIONS / RESPONSES），默认 CHAT_COMPLETIONS。</comment>
+        <addColumn tableName="bytedesk_ai_provider">
+            <column name="api_style" type="VARCHAR(32)" defaultValue="CHAT_COMPLETIONS">
+                <constraints nullable="false" />
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <!-- 兜底回填：防御存量列已存在但含 NULL 的极端情况（如列由其他途径创建且未带默认值）。
+         目标列不加表别名，PostgreSQL / KingBase 均可接受。 -->
+    <changeSet id="261201-2-backfill-ai-provider-api-style" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="MARK_RAN">
+            <tableExists tableName="bytedesk_ai_provider" />
+            <columnExists tableName="bytedesk_ai_provider" columnName="api_style" />
+        </preConditions>
+        <comment>将 bytedesk_ai_provider.api_style 中的 NULL 回填为 CHAT_COMPLETIONS，保证存量行为不变。</comment>
+        <update tableName="bytedesk_ai_provider">
+            <column name="api_style" value="CHAT_COMPLETIONS" />
+            <where>api_style IS NULL</where>
+        </update>
+    </changeSet>
+
+</databaseChangeLog>

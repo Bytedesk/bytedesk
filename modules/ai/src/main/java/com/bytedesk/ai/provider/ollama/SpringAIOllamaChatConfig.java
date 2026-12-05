@@ -18,12 +18,14 @@ import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
 import org.springframework.ai.ollama.OllamaChatModel;
 import org.springframework.ai.ollama.api.OllamaApi;
 import org.springframework.ai.ollama.api.OllamaChatOptions;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import com.bytedesk.ai.springai.config.ChatClientBuilderFactory;
+import io.micrometer.observation.ObservationRegistry;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 
@@ -62,17 +64,25 @@ public class SpringAIOllamaChatConfig {
                 .build();
     }
 
+    /**
+     * 注入 Boot 自动配置的 ObservationRegistry，使 Ollama ChatModel 层产生
+     * gen_ai.client.operation observation（含 gen_ai.usage.* token 用量）。
+     * ChatClient 层由 {@link ChatClientBuilderFactory} 单独注入 registry，
+     * 两层互不自动传播，必须各自显式传入。
+     */
     @Bean("bytedeskOllamaChatModel")
-    OllamaChatModel bytedeskOllamaChatModel() {
+    OllamaChatModel bytedeskOllamaChatModel(ObservationRegistry observationRegistry) {
         return OllamaChatModel.builder()
                 .ollamaApi(bytedeskOllamaApi())
                 .options(bytedeskOllamaChatOptions())
+                .observationRegistry(observationRegistry)
                 .build();
     }
 
     @Bean("bytedeskOllamaChatClient")
-    ChatClient bytedeskOllamaChatClient(ChatClientBuilderFactory chatClientBuilderFactory) {
-        return chatClientBuilderFactory.builder(bytedeskOllamaChatModel())
+    ChatClient bytedeskOllamaChatClient(ChatClientBuilderFactory chatClientBuilderFactory,
+            @Qualifier("bytedeskOllamaChatModel") OllamaChatModel ollamaChatModel) {
+        return chatClientBuilderFactory.builder(ollamaChatModel)
                 .defaultOptions(bytedeskOllamaChatOptions().mutate())
                 .defaultAdvisors(new SimpleLoggerAdvisor())
                 .build();

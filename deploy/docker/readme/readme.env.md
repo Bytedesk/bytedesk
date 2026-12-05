@@ -31,6 +31,7 @@ SPRING_DATASOURCE_PASSWORD=your-password
 - **应用安全**：`BYTEDESK_ADMIN_PASSWORD`、`BYTEDESK_ADMIN_VALIDATE_CODE`、`BYTEDESK_MEMBER_PASSWORD`、`BYTEDESK_JWT_SECRET_KEY`、`BYTEDESK_LICENSE_KEY`
 - **呼叫中心**：`COTURN_PASS`、`FREESWITCH_ESL_PASSWORD`、`FREESWITCH_DOMAIN`、`FREESWITCH_EXTERNAL_SIP_IP`、`FREESWITCH_EXTERNAL_RTP_IP`
 - **可选 API Key**：`SPRING_AI_*_API_KEY`、`BYTEDESK_TRANSLATE_BAIDU_*`
+- **Langfuse（可选 AI 追踪，默认不启用）**：`LANGFUSE_SALT`、`LANGFUSE_ENCRYPTION_KEY`、`LANGFUSE_NEXTAUTH_SECRET`、`LANGFUSE_CLICKHOUSE_PASSWORD`、`LANGFUSE_S3_SECRET_ACCESS_KEY`；应用侧 Basic 头 `LANGFUSE_OTLP_AUTHORIZATION_HEADER`（等同凭据）。全部由管理员生成，脚本不自动生成；不要写入 `.env.app` 或提交仓库，详见 [Langfuse 文档](./readme.langfuse.md)
 
 ## AI 开关（承接旧 noai 场景）
 
@@ -50,6 +51,26 @@ SPRING_AI_MODEL_AUDIO_TRANSCRIPTION=dashscope
 ```
 
 完整模型选择项见 `compose/compose-bytedesk.yaml` 的 AI provider 段落注释。
+
+## Langfuse 导出开关（可选，默认关闭）
+
+启动 Langfuse 组件（`./start.sh postgresql minio langfuse`）**不会**自动开启应用上报；须在 `.env` 中显式开启 OTel 导出并排除 Brave：
+
+```bash
+BYTEDESK_LANGFUSE_ENABLED=true                                   # 仅控制 Langfuse 专用导出，不影响独立启用的 Zipkin/OTel
+BYTEDESK_LANGFUSE_CONTENT_ENABLED=false                          # true 时追加 prompt/completion/tool 内容（敏感，需数据授权）
+MANAGEMENT_TRACING_ENABLED=true
+MANAGEMENT_TRACING_SAMPLING_PROBABILITY=1.0                     # 仅验收用；生产采样由部署方设置
+MANAGEMENT_OPENTELEMETRY_ENABLED=true
+MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT=http://langfuse-web:3000/api/public/otel/v1/traces
+MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_TRANSPORT=http
+LANGFUSE_OTLP_AUTHORIZATION_HEADER=Basic <base64(public_key:secret_key)>
+LANGFUSE_OTLP_INGESTION_VERSION=4
+SPRING_AUTOCONFIGURE_EXCLUDE=org.springframework.boot.micrometer.tracing.brave.autoconfigure.BraveAutoConfiguration
+MANAGEMENT_ZIPKIN_TRACING_ENABLED=false                         # 单 exporter 直连（Q2）
+```
+
+修改后须重新执行 `./start.sh` 重建应用容器；`./restart.sh` 不会应用新环境变量。完整说明见 [Langfuse 文档](./readme.langfuse.md)。
 
 ## 对外访问地址
 

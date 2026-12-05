@@ -13,6 +13,7 @@
  */
 package com.bytedesk.starter.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -38,11 +39,12 @@ public class PageTemplateController {
 
     /**
      * generate html static file
-     * 模板静态化
+     * 模板静态化（开发阶段使用，仅超级管理员可触发）
      * http://127.0.0.1:9003/temp/static
      * 
      * @return
      */
+    @PreAuthorize("hasRole('SUPER')")
     @GetMapping("/static")
     public JsonResult<?> staticize() {
         // single default zh-CN legacy generation
@@ -68,7 +70,6 @@ public class PageTemplateController {
         pageTemplateService.toHtml("features/workflow");
         pageTemplateService.toHtml("features/kanban");
         pageTemplateService.toHtml("features/callcenter");
-        pageTemplateService.toHtml("features/meet");
         pageTemplateService.toHtml("features/service");
         pageTemplateService.toHtml("features/open");
         pageTemplateService.toHtml("features/mcp");
@@ -98,7 +99,6 @@ public class PageTemplateController {
         pageTemplateService.toHtmlMulti("features/workflow");
         pageTemplateService.toHtmlMulti("features/kanban");
         pageTemplateService.toHtmlMulti("features/callcenter");
-        pageTemplateService.toHtmlMulti("features/meet");
         pageTemplateService.toHtmlMulti("features/service");
         pageTemplateService.toHtmlMulti("features/open");
         pageTemplateService.toHtmlMulti("features/mcp");

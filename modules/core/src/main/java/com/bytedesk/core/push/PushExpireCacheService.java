@@ -85,7 +85,7 @@ public class PushExpireCacheService {
         }
     }
 
-    private long getExpireTtlMillis(String type) {
+    public static long getExpireTtlMillis(String type) {
         // 扫码登录有效时间 3 分钟，其余验证码 15 分钟（与历史逻辑保持一致）
         if (AuthTypeEnum.SCAN_LOGIN.name().equals(type)) {
             return TimeUnit.MINUTES.toMillis(3);

@@ -8,19 +8,35 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.function.Supplier;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Answers;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 import com.bytedesk.core.config.properties.BytedeskProperties;
 import com.bytedesk.core.constant.I18Consts;
+import com.bytedesk.core.exception.GlobalExceptionHandler;
 import com.bytedesk.core.kaptcha.KaptchaRedisService;
 import com.bytedesk.core.push.PushService;
+import com.bytedesk.core.push.PushCodeVerificationException;
+import com.bytedesk.core.login_log.LoginLogService;
+import com.bytedesk.core.login_log.LoginLogFailReasons;
 import com.bytedesk.core.push.service.PushSendResult;
 import com.bytedesk.core.rbac.token.TokenRestService;
 import com.bytedesk.core.rbac.user.UserService;
@@ -55,8 +71,71 @@ class AuthControllerTest {
     @Mock
     private HttpServletRequest httpServletRequest;
 
+    @Mock
+    private LoginLogService loginLogService;
+
+    @Mock(answer = Answers.RETURNS_SELF)
+    private LoginLogService.Recorder recorder;
+
     @InjectMocks
     private AuthController authController;
+
+    @BeforeEach
+    void setUpAudit() {
+        lenient().when(loginLogService.begin(any(), any(), any(), any())).thenReturn(recorder);
+        lenient().doAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get())
+                .when(recorder).failure(anyString(), org.mockito.ArgumentMatchers.<Supplier<Object>>any());
+        lenient().doAnswer(invocation -> invocation.getArgument(1))
+                .when(recorder).failure(anyString(), any(ResponseEntity.class));
+    }
+
+    @Test
+    void mobileLockIsAuditedAndNeverReachesAuthentication() {
+        AuthRequest auth = new AuthRequest();
+        auth.setMobile("18888888000");
+        auth.setCountry("86");
+        auth.setCode("234567");
+        when(kaptchaRedisService.checkKaptcha(null, null, null)).thenReturn(true);
+        when(pushService.validateCode("18888888000", "86", "234567", httpServletRequest))
+                .thenThrow(new PushCodeVerificationException(System.currentTimeMillis()));
+
+        assertThrows(PushCodeVerificationException.class,
+                () -> authController.loginWithMobileCode(auth, httpServletRequest));
+        verify(recorder).failure(LoginLogFailReasons.ACCOUNT_LOCKED);
+        org.mockito.Mockito.verifyNoInteractions(userService, authService);
+    }
+
+    @Test
+    void emailProtectionFailureIsAuditedWithoutMarkingItAsWrongCode() {
+        AuthRequest auth = new AuthRequest();
+        auth.setEmail("user@example.test");
+        auth.setCode("234567");
+        when(pushService.validateCode("user@example.test", "234567", httpServletRequest))
+                .thenThrow(new PushCodeVerificationException(0));
+
+        assertThrows(PushCodeVerificationException.class,
+                () -> authController.loginWithEmailCode(auth, httpServletRequest));
+        verify(recorder).failure(I18Consts.I18N_EXTERNAL_SERVICE_TEMPORARILY_UNAVAILABLE);
+        org.mockito.Mockito.verifyNoInteractions(userService, authService);
+    }
+
+    @Test
+    void emailRouteReturnsProtectionStatusAndJsonWithoutAuthenticating() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(authController)
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        for (long cutoff : new long[] { System.currentTimeMillis(), 0 }) {
+            when(pushService.validateCode(org.mockito.ArgumentMatchers.eq("user@example.test"),
+                    org.mockito.ArgumentMatchers.eq("234567"), any(HttpServletRequest.class)))
+                    .thenThrow(new PushCodeVerificationException(cutoff));
+            int expected = cutoff == 0 ? 503 : 429;
+            mvc.perform(post("/auth/v1/login/email").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"email\":\"user@example.test\",\"code\":\"234567\"}"))
+                    .andExpect(status().is(expected))
+                    .andExpect(jsonPath("$.code").value(expected))
+                    .andExpect(jsonPath("$.data").value(false));
+        }
+        org.mockito.Mockito.verifyNoInteractions(userService, authService);
+    }
 
     @Test
     void shouldReturnErrorResponseWhenSendMobileCodeFails() {

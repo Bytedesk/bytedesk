@@ -20,6 +20,7 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.http.client.MockClientHttpResponse;
@@ -33,6 +34,8 @@ import org.springframework.web.client.RestClient;
 
 import com.bytedesk.core.config.properties.BytedeskProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.micrometer.observation.ObservationRegistry;
 
 class SpringAIOllamaChatControllerTest {
 
@@ -92,9 +95,17 @@ class SpringAIOllamaChatControllerTest {
             return response;
         });
         controller = new SpringAIOllamaChatController(properties, mock(SpringAIOllamaChatService.class),
-                builder, mock(ExecutorService.class));
+                builder, mock(ExecutorService.class), noopObservationRegistry());
         ReflectionTestUtils.setField(controller, "ollamaBaseUrl", "http://localhost:11434");
         mvc = MockMvcBuilders.standaloneSetup(controller).build();
+    }
+
+    /**
+     * 不注入 registry 时 ObjectProvider 返回 null，控制器内部回退到 ObservationRegistry.NOOP。
+     */
+    @SuppressWarnings("unchecked")
+    private static ObjectProvider<ObservationRegistry> noopObservationRegistry() {
+        return mock(ObjectProvider.class);
     }
 
     @AfterEach
@@ -302,7 +313,8 @@ class SpringAIOllamaChatControllerTest {
     @EnabledIfSystemProperty(named = "bytedesk.test.laya.live", matches = "true")
     void callsInstalledLocalLayaWhenExplicitlyEnabled() throws Exception {
         SpringAIOllamaChatController liveController = new SpringAIOllamaChatController(
-                properties, mock(SpringAIOllamaChatService.class), RestClient.builder(), mock(ExecutorService.class));
+                properties, mock(SpringAIOllamaChatService.class), RestClient.builder(), mock(ExecutorService.class),
+                noopObservationRegistry());
         ReflectionTestUtils.setField(liveController, "ollamaBaseUrl", "http://127.0.0.1:11434");
         MockMvc liveMvc = MockMvcBuilders.standaloneSetup(liveController).build();
         liveMvc.perform(post("/ollama/laya").contentType(MediaType.APPLICATION_JSON)

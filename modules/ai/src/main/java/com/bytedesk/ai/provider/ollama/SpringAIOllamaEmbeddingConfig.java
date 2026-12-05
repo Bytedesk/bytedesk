@@ -22,6 +22,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import io.micrometer.observation.ObservationRegistry;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 
@@ -61,10 +62,11 @@ public class SpringAIOllamaEmbeddingConfig {
 
     @Bean("OllamaEmbeddingModel")
     @ConditionalOnProperty(name = SpringAIModelProperties.EMBEDDING_MODEL, havingValue = SpringAIModels.OLLAMA, matchIfMissing = false)
-    OllamaEmbeddingModel ollamaEmbeddingModel() {
+    OllamaEmbeddingModel ollamaEmbeddingModel(ObservationRegistry observationRegistry) {
         return OllamaEmbeddingModel.builder()
                 .ollamaApi(bytedeskOllamaEmbeddingApi())
                 .options(bytedeskOllamaEmbeddingOptions())
+                .observationRegistry(observationRegistry)
                 .build();
     }
 

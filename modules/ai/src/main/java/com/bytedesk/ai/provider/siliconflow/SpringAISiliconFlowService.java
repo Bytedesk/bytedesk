@@ -66,12 +66,41 @@ public class SpringAISiliconFlowService extends BaseSpringAIService {
 
 
     /**
+     * 模型默认 options：仅模型参数，不含 toolCallbacks / toolContext。
+     *
+     * <p>Spring AI 合并 ChatOptions 时对 toolCallbacks 是 addAll 拼接而非覆盖，模型默认与 prompt 运行时
+     * 各带一份会让同一工具被发送两份（严格校验的 provider 直接拒绝）。工具回调与请求级 toolContext
+     * 统一只由 prompt options 随请求传入。</p>
+     */
+    private OpenAiChatOptions createModelOnlyOptions(RobotLlm llm) {
+        if (llm == null || !StringUtils.hasText(llm.getTextModel())) {
+            return null;
+        }
+        try {
+            return OpenAiChatOptions.builder()
+                .model(llm.getTextModel())
+                .temperature(llm.getTemperature())
+                .topP(llm.getTopP())
+                    .build();
+        } catch (Exception e) {
+            log.error("Error creating SiliconFlow model options for model {}", llm.getTextModel(), e);
+            return null;
+        }
+    }
+
+    /**
      * 根据机器人配置创建动态的OpenAiChatOptions
      * 
      * @param llm 机器人LLM配置
      * @return 根据机器人配置创建的选项
      */
     private OpenAiChatOptions createDynamicOptions(RobotLlm llm) {
+        return createDynamicOptions(llm, null, null);
+    }
+
+    /** 带访客身份的 options 构建（规划 2026-11-25 §4.1）：visitorUid 写入 toolContext。 */
+    private OpenAiChatOptions createDynamicOptions(RobotLlm llm, RobotProtobuf robot,
+            MessageProtobuf messageProtobufQuery) {
         if (llm == null || !StringUtils.hasText(llm.getTextModel())) {
             return null;
         }
@@ -80,7 +109,7 @@ public class SpringAISiliconFlowService extends BaseSpringAIService {
                 .model(llm.getTextModel())
                 .temperature(llm.getTemperature())
                 .topP(llm.getTopP())
-                    .build(), llm);
+                    .build(), llm, robot, messageProtobufQuery);
         } catch (Exception e) {
             log.error("Error creating dynamic SiliconFlow options for model {}", llm.getTextModel(), e);
             return null;
@@ -104,8 +133,8 @@ public class SpringAISiliconFlowService extends BaseSpringAIService {
         LlmProviderEntity provider = llmProviderOptional.get();
         
         try {
-            // 创建选项
-            OpenAiChatOptions options = createDynamicOptions(llm);
+            // 创建选项（模型默认 options 只携带模型参数，见 createModelOnlyOptions：工具回调与 toolContext 由 prompt options 随请求传入）
+            OpenAiChatOptions options = createModelOnlyOptions(llm);
             if (options == null) {
                 log.warn("Failed to create SiliconFlow options, using default chat model");
                 return defaultChatModel;
@@ -238,8 +267,9 @@ public class SpringAISiliconFlowService extends BaseSpringAIService {
         // 发送起始消息
     sseMessageHelper.sendStreamStartMessage(messageProtobufQuery, messageProtobufReply, emitter, I18Consts.I18N_THINKING);
 
+        // SSE 异步跨线程：visitorUid 经 prompt options 的 toolContext 显式传递（规划 2026-11-25 §4.1）
         Prompt requestPrompt = prompt;
-        OpenAiChatOptions customOptions = createDynamicOptions(llm);
+        OpenAiChatOptions customOptions = createDynamicOptions(llm, robot, messageProtobufQuery);
         if (customOptions != null) {
             requestPrompt = processPromptWithOptions(prompt, customOptions);
         }

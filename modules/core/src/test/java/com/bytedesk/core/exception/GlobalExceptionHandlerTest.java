@@ -15,11 +15,24 @@ import org.springframework.web.context.request.async.AsyncRequestNotUsableExcept
 import org.springframework.web.client.ResourceAccessException;
 
 import com.bytedesk.core.constant.I18Consts;
+import com.bytedesk.core.push.PushCodeVerificationException;
 import com.bytedesk.core.utils.JsonResult;
 
 class GlobalExceptionHandlerTest {
 
     private final GlobalExceptionHandler handler = new GlobalExceptionHandler();
+
+    @Test
+    void verificationProtectionUses429ForLockAnd503ForUnavailableDependency() {
+        ResponseEntity<?> locked = handler.handlePushCodeVerificationException(
+                new PushCodeVerificationException(System.currentTimeMillis()));
+        assertThat(locked.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(((JsonResult<?>) locked.getBody()).getCode()).isEqualTo(429);
+        ResponseEntity<?> unavailable = handler.handlePushCodeVerificationException(new PushCodeVerificationException(0));
+        assertThat(unavailable.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(((JsonResult<?>) unavailable.getBody()).getMessage())
+                .isEqualTo(I18Consts.I18N_EXTERNAL_SERVICE_TEMPORARILY_UNAVAILABLE);
+    }
 
     @Test
     void handleInvalidDataAccessApiUsageExceptionMapsLegacyOrgAccessMessageToI18nKey() {

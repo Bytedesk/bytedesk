@@ -2,6 +2,7 @@ package com.bytedesk.ai.provider.zhipuai.chat;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.util.StringUtils;
 
@@ -14,14 +15,11 @@ import com.bytedesk.core.message.content.RobotContent;
 import com.bytedesk.core.message.content.VideoContent;
 import com.bytedesk.core.message.enums.MessageTypeEnum;
 
-import ai.z.openapi.service.model.FileUrl;
-import ai.z.openapi.service.model.ImageUrl;
-import ai.z.openapi.service.model.MessageContent;
-import ai.z.openapi.service.model.VideoUrl;
+import com.bytedesk.ai.provider.zhipuai.chat.ZhipuaiChatMessage.ZhipuaiContentPart;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * zai-sdk 多模态消息内容构建工具。
+ * 智谱多模态消息内容构建工具（直连 HTTP，替代 z-ai-sdk {@code MessageContent}）。
  *
  * <p>2026-09-04（规划 Phase 5）：从 {@code ZhipuaiService} 抽取为静态工具，
  * 供 {@link ZhipuaiChatModel}（ChatClient 链路）与 {@code ZhipuaiService}
@@ -36,7 +34,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public final class ZhipuaiContentParser {
 
-    // zai-sdk 消息内容类型常量
+    // 消息内容类型常量（与官方 REST oneOf 一致）
     public static final String ZAI_TEXT = "text";
     public static final String ZAI_IMAGE_URL = "image_url";
     public static final String ZAI_VIDEO_URL = "video_url";
@@ -49,8 +47,8 @@ public final class ZhipuaiContentParser {
      * 根据文本尝试解析媒体 JSON（ImageContent/VideoContent/FileContent/AudioContent），
      * 否则退化为纯文本。逻辑与原 ZhipuaiService.buildUserContents 一致。
      */
-    public static List<MessageContent> parseUserContents(String text) {
-        List<MessageContent> contents = new ArrayList<>();
+    public static List<ZhipuaiContentPart> parseUserContents(String text) {
+        List<ZhipuaiContentPart> contents = new ArrayList<>();
         if (!StringUtils.hasText(text)) {
             contents.add(textMessage(""));
             return contents;
@@ -60,8 +58,7 @@ public final class ZhipuaiContentParser {
         try {
             ImageContent ic = ImageContent.fromJson(trimmed);
             if (ic != null && ic.getUrl() != null && !ic.getUrl().isEmpty()) {
-                contents.add(MessageContent.builder().type(ZAI_IMAGE_URL)
-                        .imageUrl(ImageUrl.builder().url(resolveSendableUrl(ic.getUrl())).build()).build());
+                contents.add(ZhipuaiContentPart.imageUrl(resolveSendableUrl(ic.getUrl())));
                 addLabelIfPresent(contents, ic.getLabel());
                 return contents;
             }
@@ -71,8 +68,7 @@ public final class ZhipuaiContentParser {
         try {
             VideoContent vc = VideoContent.fromJson(trimmed);
             if (vc != null && vc.getUrl() != null && !vc.getUrl().isEmpty()) {
-                contents.add(MessageContent.builder().type(ZAI_VIDEO_URL)
-                        .videoUrl(VideoUrl.builder().url(vc.getUrl()).build()).build());
+                contents.add(ZhipuaiContentPart.videoUrl(vc.getUrl()));
                 addLabelIfPresent(contents, vc.getLabel());
                 return contents;
             }
@@ -82,8 +78,7 @@ public final class ZhipuaiContentParser {
         try {
             FileContent fc = FileContent.fromJson(trimmed);
             if (fc != null && fc.getUrl() != null && !fc.getUrl().isEmpty()) {
-                contents.add(MessageContent.builder().type(ZAI_FILE_URL)
-                        .fileUrl(FileUrl.builder().url(fc.getUrl()).build()).build());
+                contents.add(ZhipuaiContentPart.fileUrl(fc.getUrl()));
                 addLabelIfPresent(contents, fc.getLabel());
                 return contents;
             }
@@ -93,8 +88,7 @@ public final class ZhipuaiContentParser {
         try {
             AudioContent ac = AudioContent.fromJson(trimmed);
             if (ac != null && ac.getUrl() != null && !ac.getUrl().isEmpty()) {
-                contents.add(MessageContent.builder().type(ZAI_FILE_URL)
-                        .fileUrl(FileUrl.builder().url(ac.getUrl()).build()).build());
+                contents.add(ZhipuaiContentPart.fileUrl(ac.getUrl()));
                 addLabelIfPresent(contents, ac.getLabel());
                 return contents;
             }
@@ -110,8 +104,8 @@ public final class ZhipuaiContentParser {
      * 直接根据原始 MessageProtobuf（而不是通过 BD_MEDIA 标记）构建用户多模态内容。
      * 逻辑与原 ZhipuaiService.buildUserContentsFromMessage 一致。
      */
-    public static List<MessageContent> contentsFromMessage(MessageProtobuf messageProtobufQuery) {
-        List<MessageContent> contents = new ArrayList<>();
+    public static List<ZhipuaiContentPart> contentsFromMessage(MessageProtobuf messageProtobufQuery) {
+        List<ZhipuaiContentPart> contents = new ArrayList<>();
         if (messageProtobufQuery == null) {
             return contents;
         }
@@ -123,8 +117,7 @@ public final class ZhipuaiContentParser {
                     ImageContent ic = ImageContent.fromJson(raw);
                     String url = ic != null ? ic.getUrl() : null;
                     if (StringUtils.hasText(url)) {
-                        contents.add(MessageContent.builder().type(ZAI_IMAGE_URL)
-                                .imageUrl(ImageUrl.builder().url(resolveSendableUrl(url)).build()).build());
+                        contents.add(ZhipuaiContentPart.imageUrl(resolveSendableUrl(url)));
                         if (ic != null) {
                             addLabelIfPresent(contents, ic.getLabel());
                         }
@@ -134,8 +127,7 @@ public final class ZhipuaiContentParser {
                     VideoContent vc = VideoContent.fromJson(raw);
                     String url = vc != null ? vc.getUrl() : null;
                     if (StringUtils.hasText(url)) {
-                        contents.add(MessageContent.builder().type(ZAI_VIDEO_URL)
-                                .videoUrl(VideoUrl.builder().url(url).build()).build());
+                        contents.add(ZhipuaiContentPart.videoUrl(url));
                         if (vc != null) {
                             addLabelIfPresent(contents, vc.getLabel());
                         }
@@ -153,8 +145,7 @@ public final class ZhipuaiContentParser {
                         url = ac != null ? ac.getUrl() : null;
                     }
                     if (StringUtils.hasText(url)) {
-                        contents.add(MessageContent.builder().type(ZAI_FILE_URL)
-                                .fileUrl(FileUrl.builder().url(url).build()).build());
+                        contents.add(ZhipuaiContentPart.fileUrl(url));
                         if (fc != null) {
                             addLabelIfPresent(contents, fc.getLabel());
                         }
@@ -195,10 +186,14 @@ public final class ZhipuaiContentParser {
         if (content instanceof List<?> list) {
             StringBuilder sb = new StringBuilder();
             for (Object o : list) {
-                if (o instanceof MessageContent mc && ZAI_TEXT.equalsIgnoreCase(mc.getType())
-                        && mc.getText() != null) {
-                    sb.append(mc.getText());
-                } else if (o != null && !(o instanceof MessageContent)) {
+                if (o instanceof ZhipuaiContentPart mc && ZAI_TEXT.equalsIgnoreCase(mc.type())
+                        && mc.text() != null) {
+                    sb.append(mc.text());
+                } else if (o instanceof Map<?, ?> part) {
+                    if (ZAI_TEXT.equals(part.get("type")) && part.get("text") instanceof String text) {
+                        sb.append(text);
+                    }
+                } else if (o != null && !(o instanceof ZhipuaiContentPart)) {
                     sb.append(o);
                 }
             }
@@ -223,18 +218,18 @@ public final class ZhipuaiContentParser {
         return url;
     }
 
-    private static void addLabelIfPresent(List<MessageContent> contents, String label) {
+    private static void addLabelIfPresent(List<ZhipuaiContentPart> contents, String label) {
         if (StringUtils.hasText(label)) {
             contents.add(textMessage(label));
         }
     }
 
-    private static MessageContent textMessage(String text) {
-        return MessageContent.builder().type(ZAI_TEXT).text(text != null ? text : "").build();
+    private static ZhipuaiContentPart textMessage(String text) {
+        return ZhipuaiContentPart.text(text != null ? text : "");
     }
 
     /** 构造 text 类型 MessageContent（供 ChatModel 构建非用户消息内容）。 */
-    public static MessageContent textContent(String text) {
+    public static ZhipuaiContentPart textContent(String text) {
         return textMessage(text);
     }
 

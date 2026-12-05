@@ -19,10 +19,15 @@ import org.springframework.web.multipart.MultipartFile;
 import com.bytedesk.core.upload.UploadRequest;
 
 /**
- * 对象存储扩展点（企业版实现，社区版无实现时回落本地磁盘存储）。
- * 
- * 由 enterprise/core 的 UploadObjectStorageService 提供 S3/MinIO/OSS/COS 等
- * 第三方对象存储能力；社区版不注册任何实现，文件仅存储在本地磁盘。
+ * 对象存储扩展点。
+ *
+ * S3/MinIO/RustFS 实现由 core 自身的 UploadObjectStorageService（minio 子包）提供，社区版可用：
+ * bytedesk.storage.provider=s3 时接管上传路由，否则回落本地磁盘存储。
+ * 腾讯云 COS 实现位于 enterprise/core（bytedesk.storage.provider=tencent），
+ * 阿里云 OSS 实现同样位于 enterprise/core（bytedesk.storage.provider=aliyun）。
+ *
+ * 同一上下文中存在多个实现时，各实现必须仅在自身 provider 命中时 isEnabled() 返回 true，
+ * UploadRestService 取第一个启用的实现。
  */
 public interface UploadObjectStorage {
 

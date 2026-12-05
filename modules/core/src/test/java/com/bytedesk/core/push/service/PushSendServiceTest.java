@@ -4,11 +4,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
+
+import java.time.ZonedDateTime;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,6 +25,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.bytedesk.core.config.properties.BytedeskProperties;
 import com.bytedesk.core.ip.IpService;
+import com.bytedesk.core.exception.BusinessException;
+import com.bytedesk.core.push.PushEntity;
+import com.bytedesk.core.push.PushResponse;
 import com.bytedesk.core.push.PushRequest;
 import com.bytedesk.core.push.PushRestService;
 import com.bytedesk.core.push.PushStatusEnum;
@@ -60,6 +69,43 @@ class PushSendServiceTest {
 
     @InjectMocks
     private PushSendService pushSendService;
+
+    @Test
+    void resendRejectsConsumedOrExpiredCodes() {
+        PushRequest request = new PushRequest();
+        request.setUid("old-code");
+        PushEntity code = PushEntity.builder().uid("old-code").type(AuthTypeEnum.MOBILE_LOGIN.name())
+                .createdAt(ZonedDateTime.now()).build();
+        when(pushRestService.findByUid("old-code")).thenReturn(Optional.of(code));
+        for (String state : new String[] { "CONFIRMED", "EXPIRED" }) {
+            code.setStatus(state);
+            assertThrows(BusinessException.class, () -> pushSendService.resend(request));
+        }
+        code.setStatus("PENDING");
+        code.setCreatedAt(ZonedDateTime.now().minusMinutes(16));
+        code.setUpdatedAt(ZonedDateTime.now());
+        assertThrows(BusinessException.class, () -> pushSendService.resend(request));
+        verifyNoInteractions(emailSendService, smsPushSendService);
+        verify(pushRestService, never()).save(any());
+    }
+
+    @Test
+    void resendAllowsPendingCodeWithinOriginalLifetime() {
+        PushRequest request = new PushRequest();
+        request.setUid("fresh-code");
+        PushEntity code = PushEntity.builder().uid("fresh-code").type(AuthTypeEnum.MOBILE_LOGIN.name())
+                .receiver("18888888000").country("86").content("234567")
+                .createdAt(ZonedDateTime.now().minusMinutes(1)).build();
+        when(pushRestService.findByUid("fresh-code")).thenReturn(Optional.of(code));
+        when(smsPushSendService.sendSmsWithResult("18888888000", "86", "234567",
+                AuthTypeEnum.MOBILE_LOGIN.name(), null)).thenReturn(SmsSendResult.success());
+        when(pushRestService.save(code)).thenReturn(code);
+        PushResponse response = new PushResponse();
+        when(pushRestService.convertToResponse(code)).thenReturn(response);
+        assertSame(response, pushSendService.resend(request));
+        assertEquals("PENDING", code.getStatus());
+        assertTrue(code.getSendSuccess());
+    }
 
     @Test
     void shouldReturnFailureAndPersistErrorWhenSmsSendFails() {

@@ -11,22 +11,26 @@ import org.springframework.ai.embedding.EmbeddingRequest;
 import org.springframework.ai.embedding.EmbeddingResponse;
 import org.springframework.util.StringUtils;
 
-import ai.z.openapi.ZhipuAiClient;
-import ai.z.openapi.service.embedding.EmbeddingCreateParams;
-import ai.z.openapi.service.embedding.EmbeddingResult;
 
+/**
+ * 智谱 文本嵌入 Spring AI 适配（直连 HTTP，不依赖 z-ai-sdk）。
+ *
+ * <p>2026-12-02（规划 P0 SDK 替代）：底层由 {@code ZhipuAiClient.embeddings()} 换为
+ * {@link ZhipuaiEmbeddingApi}；对外 {@link EmbeddingModel} 契约与 bean 名
+ * {@code zhiPuAiEmbeddingModel} 不变，按 index 排序、维度默认值等行为保持原样。</p>
+ */
 public class ZhipuaiEmbeddingModel implements EmbeddingModel {
 
     private static final String DEFAULT_MODEL = "embedding-2";
 
-    private final ZhipuAiClient client;
+    private final ZhipuaiEmbeddingApi api;
 
     private final String defaultModel;
 
     private final Integer defaultDimensions;
 
-    public ZhipuaiEmbeddingModel(ZhipuAiClient client, String defaultModel, Integer defaultDimensions) {
-        this.client = client;
+    public ZhipuaiEmbeddingModel(ZhipuaiEmbeddingApi api, String defaultModel, Integer defaultDimensions) {
+        this.api = api;
         this.defaultModel = StringUtils.hasText(defaultModel) ? defaultModel : DEFAULT_MODEL;
         this.defaultDimensions = defaultDimensions;
     }
@@ -34,22 +38,18 @@ public class ZhipuaiEmbeddingModel implements EmbeddingModel {
     @Override
     public EmbeddingResponse call(EmbeddingRequest request) {
         try {
-            EmbeddingCreateParams params = EmbeddingCreateParams.builder()
-                    .model(resolveModel(request))
-                    .dimensions(resolveDimensions(request))
-                    .build();
-            params.setInput(request.getInstructions());
+            ZhipuaiEmbeddingModels.ZhipuaiEmbeddingRequest params = new ZhipuaiEmbeddingModels.ZhipuaiEmbeddingRequest(resolveModel(request), request.getInstructions(),
+                    resolveDimensions(request));
 
-            ai.z.openapi.service.embedding.EmbeddingResponse response = client.embeddings().createEmbeddings(params);
-            EmbeddingResult result = response != null ? response.getData() : null;
-            if (result == null || result.getData() == null) {
-                return new EmbeddingResponse(List.of());
+            ZhipuaiEmbeddingModels.ZhipuaiEmbeddingResponse response = api.createEmbeddings(params);
+            if (response == null || response.data() == null) {
+                throw new IllegalStateException("ZhipuAI returned an empty embedding response");
             }
 
-            List<Embedding> embeddings = result.getData().stream()
-                    .sorted(Comparator.comparing((ai.z.openapi.service.embedding.Embedding e) -> e.getIndex(),
+            List<Embedding> embeddings = response.data().stream()
+                    .sorted(Comparator.comparing((ZhipuaiEmbeddingModels.ZhipuaiEmbeddingResponse.Item e) -> e.index(),
                             Comparator.nullsLast((a, b) -> a.compareTo(b))))
-                    .map(item -> new Embedding(toFloatArray(item.getEmbedding()), item.getIndex() != null ? item.getIndex() : 0))
+                    .map(item -> new Embedding(toFloatArray(item.embedding()), item.index() != null ? item.index() : 0))
                     .toList();
             return new EmbeddingResponse(embeddings);
         } catch (Exception e) {

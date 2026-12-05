@@ -32,7 +32,12 @@ import com.bytedesk.core.base.BaseRestControllerOverride;
 import com.bytedesk.core.base.ExcelExportUtils;
 import com.bytedesk.core.constant.I18Consts;
 import com.bytedesk.core.exception.BusinessException;
+import com.bytedesk.core.login_log.LoginLogFailReasons;
+import com.bytedesk.core.login_log.LoginLogIdentifierTypeEnum;
+import com.bytedesk.core.login_log.LoginLogService;
+import com.bytedesk.core.login_log.LoginMethodEnum;
 import com.bytedesk.core.push.PushService;
+import com.bytedesk.core.push.PushCodeVerificationException;
 import com.bytedesk.core.rbac.auth.AuthService;
 import com.bytedesk.core.rbac.role.RolePermissions;
 import com.bytedesk.core.utils.JsonResult;
@@ -73,6 +78,8 @@ public class UserRestController extends BaseRestControllerOverride<UserRequest> 
     private final AuthService authService;
 
     private final MessageSource messageSource;
+
+    private final LoginLogService loginLogService;
 
     @Operation(summary = "Query Users by Organization", description = "Retrieve users for the current organization")
     @ActionAnnotation(title = I18Consts.I18N_USER, action = I18Consts.I18N_ACTION_QUERY_ORG, description = "query user")
@@ -377,11 +384,24 @@ public class UserRestController extends BaseRestControllerOverride<UserRequest> 
     @Operation(summary = "Change Password", description = "Change the password of the current user")
     @ActionAnnotation(title = I18Consts.I18N_USER, action = I18Consts.I18N_ACTION_CHANGE_PASSWORD, description = "changePassword")
     @PostMapping("/change/password")
-    public ResponseEntity<?> changePassword(@RequestBody UserRequest userRequest) {
+    public ResponseEntity<?> changePassword(@RequestBody UserRequest userRequest, HttpServletRequest request) {
+        // 审计：改密日志。绝不记录 oldPassword/newPassword/密文/盐，仅记录当前登录用户
+        UserEntity currentUser = authService.getUser();
+        LoginLogService.Recorder recorder = loginLogService.begin(LoginMethodEnum.PASSWORD_CHANGE,
+                LoginLogIdentifierTypeEnum.USERNAME,
+                currentUser != null ? currentUser.getUsername() : null, request)
+                .withChannel(userRequest.getChannel())
+                .withUser(currentUser);
 
-        UserResponse userResponse = userService.changePassword(userRequest);
-
-        return ResponseEntity.ok(JsonResult.success(userResponse));
+        try {
+            UserResponse userResponse = userService.changePassword(userRequest);
+            recorder.success(currentUser);
+            return ResponseEntity.ok(JsonResult.success(userResponse));
+        } catch (BusinessException e) {
+            // BusinessException.message 为 i18n key（old.password.wrong / password.decrypt.failed / user.not.found）
+            return recorder.failure(e.getMessage(),
+                    () -> ResponseEntity.ok().body(JsonResult.error(e.getMessage(), -1, false)));
+        }
     }
 
     // 管理员修改子成员用户密码；普通成员仅能修改自己的密码（均无需旧密码）
@@ -389,11 +409,29 @@ public class UserRestController extends BaseRestControllerOverride<UserRequest> 
     @PreAuthorize(RolePermissions.ROLE_ADMIN + " or @authService.isSelfUserUid(#userRequest.uid)")
     @ActionAnnotation(title = I18Consts.I18N_USER, action = I18Consts.I18N_ACTION_CHANGE_PASSWORD, description = "changePassword")
     @PostMapping("/admin/change/password")
-    public ResponseEntity<?> adminChangePassword(@RequestBody UserRequest userRequest) {
+    public ResponseEntity<?> adminChangePassword(@RequestBody UserRequest userRequest, HttpServletRequest request) {
+        // 审计：记录被改密的目标用户 + 操作者管理员
+        UserEntity operator = authService.getUser();
+        UserEntity target = userService.findByUid(userRequest.getUid()).orElse(null);
+        LoginLogService.Recorder recorder = loginLogService.begin(LoginMethodEnum.PASSWORD_ADMIN_RESET,
+                LoginLogIdentifierTypeEnum.USERNAME,
+                target != null ? target.getUsername() : userRequest.getUid(), request)
+                .withChannel(userRequest.getChannel())
+                .withUser(target != null ? target : operator)
+                .withOperator(operator);
 
-        UserResponse userResponse = userService.adminChangePassword(userRequest);
-
-        return ResponseEntity.ok(JsonResult.success(userResponse));
+        try {
+            UserResponse userResponse = userService.adminChangePassword(userRequest);
+            recorder.success(target);
+            return ResponseEntity.ok(JsonResult.success(userResponse));
+        } catch (BusinessException e) {
+            return recorder.failure(e.getMessage(),
+                    () -> ResponseEntity.ok().body(JsonResult.error(e.getMessage(), -1, false)));
+        } catch (RuntimeException e) {
+            // adminChangePassword 以 RuntimeException(I18N_USER_NOT_FOUND / I18N_PERMISSION_UPDATE_DENIED) 表达失败
+            return recorder.failure(e.getMessage(),
+                    () -> ResponseEntity.ok().body(JsonResult.error(e.getMessage(), -1, false)));
+        }
     }
 
     // 已登录用户通过手机号/邮箱验证码重置自己的密码（忘记旧密码场景）
@@ -405,19 +443,29 @@ public class UserRestController extends BaseRestControllerOverride<UserRequest> 
         // 绑定校验：接收方必须等于当前登录用户自己绑定的手机号/邮箱，防越权重置
         boolean isMobileChannel = StringUtils.hasText(userRequest.getMobile());
         boolean isEmailChannel = StringUtils.hasText(userRequest.getEmail());
-        if (!isMobileChannel && !isEmailChannel) {
-            return ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_EMAIL_OR_MOBILE_REQUIRED, -1, false));
-        }
         UserEntity currentUser = authService.getUser();
+        // 审计：重置密码日志。标识取验证码接收方（手机号/邮箱），不记录验证码/密文
+        LoginLogService.Recorder recorder = loginLogService.begin(LoginMethodEnum.PASSWORD_RESET,
+                isMobileChannel ? LoginLogIdentifierTypeEnum.MOBILE : LoginLogIdentifierTypeEnum.EMAIL,
+                isMobileChannel ? userRequest.getMobile() : userRequest.getEmail(), request)
+                .withChannel(userRequest.getChannel())
+                .withUser(currentUser);
+
+        if (!isMobileChannel && !isEmailChannel) {
+            return recorder.failure(I18Consts.I18N_EMAIL_OR_MOBILE_REQUIRED,
+                    () -> ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_EMAIL_OR_MOBILE_REQUIRED, -1, false)));
+        }
         if (isMobileChannel) {
             if (!StringUtils.hasText(currentUser.getMobile())
                     || !currentUser.getMobile().equals(userRequest.getMobile())) {
-                return ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_MOBILE_NOT_BOUND, -1, false));
+                return recorder.failure(I18Consts.I18N_MOBILE_NOT_BOUND,
+                        () -> ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_MOBILE_NOT_BOUND, -1, false)));
             }
         } else {
             if (!StringUtils.hasText(currentUser.getEmail())
                     || !currentUser.getEmail().equals(userRequest.getEmail())) {
-                return ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_EMAIL_NOT_BOUND, -1, false));
+                return recorder.failure(I18Consts.I18N_EMAIL_NOT_BOUND,
+                        () -> ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_EMAIL_NOT_BOUND, -1, false)));
             }
         }
 
@@ -426,20 +474,34 @@ public class UserRestController extends BaseRestControllerOverride<UserRequest> 
         try {
             passwords = userService.resolveTransportedPasswords(userRequest);
         } catch (BusinessException e) {
-            return ResponseEntity.ok().body(JsonResult.error(e.getMessage(), -1, false));
+            return recorder.failure(LoginLogFailReasons.PASSWORD_DECRYPT_FAILED,
+                    () -> ResponseEntity.ok().body(JsonResult.error(e.getMessage(), -1, false)));
         }
 
         // 验证码校验（一次性，命中即置 CONFIRMED，不可重放）
-        boolean codeValid = isMobileChannel
-                ? pushService.validateCode(userRequest.getMobile(), userRequest.getCountry(), userRequest.getCode(), request)
-                : pushService.validateCode(userRequest.getEmail(), userRequest.getCode(), request);
+        boolean codeValid;
+        try {
+            codeValid = isMobileChannel
+                    ? pushService.validateCode(userRequest.getMobile(), userRequest.getCountry(), userRequest.getCode(), request)
+                    : pushService.validateCode(userRequest.getEmail(), userRequest.getCode(), request);
+        } catch (PushCodeVerificationException e) {
+            recorder.failure(e.isLocked() ? LoginLogFailReasons.ACCOUNT_LOCKED
+                    : I18Consts.I18N_EXTERNAL_SERVICE_TEMPORARILY_UNAVAILABLE);
+            throw e;
+        }
         if (!codeValid) {
-            return ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_CAPTCHA_VALIDATE_FAILED, -2, false));
+            return recorder.failure(LoginLogFailReasons.VERIFY_CODE_INVALID,
+                    () -> ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_CAPTCHA_VALIDATE_FAILED, -2, false)));
         }
 
-        UserResponse userResponse = userService.resetPassword(userRequest, passwords);
-
-        return ResponseEntity.ok(JsonResult.success(userResponse));
+        try {
+            UserResponse userResponse = userService.resetPassword(userRequest, passwords);
+            recorder.success(currentUser);
+            return ResponseEntity.ok(JsonResult.success(userResponse));
+        } catch (BusinessException e) {
+            return recorder.failure(e.getMessage(),
+                    () -> ResponseEntity.ok().body(JsonResult.error(e.getMessage(), -1, false)));
+        }
     }
 
     @PreAuthorize(UserPermissions.HAS_USER_UPDATE)

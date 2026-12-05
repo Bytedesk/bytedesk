@@ -7,7 +7,7 @@ trap 'rm -rf "${TEST_DIR}"' EXIT
 mkdir -p "${TEST_DIR}/compose" "${TEST_DIR}/bin"
 cp "${DEPLOY_DIR}/start.sh" "${TEST_DIR}/start.sh"
 touch "${TEST_DIR}/.env"
-for component in redis elasticsearch mysql artemis bytedesk minio rustfs; do
+for component in redis elasticsearch postgresql mysql artemis bytedesk minio rustfs; do
   touch "${TEST_DIR}/compose/compose-${component}.yaml"
 done
 

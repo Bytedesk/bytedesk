@@ -88,13 +88,15 @@ public class BlogStaticService {
 
     public void updateBlogPost(String blogUid) {
         BlogEntity entity = blogRepository.findByUid(blogUid)
-                .orElseThrow(() -> new RuntimeException("blog not found: " + blogUid));
-        if (!entity.isDeleted()) {
-            toHtmlPost(entity.getKbUid(), blogRestService.convertToResponse(entity));
-            toHtmlTranslatedPost(entity.getKbUid(), blogRestService.convertToResponse(entity));
-            // 同步更新 index/category/search
-            updateBlogIndex(entity.getKbUid());
+                .orElse(null);
+        if (entity == null || entity.isDeleted()) {
+            log.warn("updateBlogPost skipped, blog not found or deleted: {}", blogUid);
+            return;
         }
+        toHtmlPost(entity.getKbUid(), blogRestService.convertToResponse(entity));
+        toHtmlTranslatedPost(entity.getKbUid(), blogRestService.convertToResponse(entity));
+        // 同步更新 index/category/search
+        updateBlogIndex(entity.getKbUid());
     }
 
     public void updateBlogIndex(String kbUid) {

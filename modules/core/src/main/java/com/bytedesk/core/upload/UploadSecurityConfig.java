@@ -57,6 +57,18 @@ public class UploadSecurityConfig {
     private boolean enableMimeTypeValidation = false;
 
     /**
+     * 扩展名策略：strict（默认）仅放行 allowedExtensions；audit 先放行但记录将被严格策略拒绝的扩展名，
+     * 用于上线前盘点实际使用格式，盘点完成后应切换为 strict，不应长期停留在 audit。
+     */
+    private ExtensionPolicyMode extensionPolicyMode = ExtensionPolicyMode.STRICT;
+
+    /**
+     * 主动内容扩展名：浏览器可直接渲染执行（HTML/SVG/脚本等），上传一律拒绝，
+     * 历史文件在预览时强制以附件下载
+     */
+    private List<String> activeContentExtensions = getDefaultActiveContentExtensions();
+
+    /**
      * 是否启用图片内容验证
      */
     private boolean enableImageValidation = false;
@@ -101,24 +113,97 @@ public class UploadSecurityConfig {
         if (allowedMimeTypes == null || allowedMimeTypes.isEmpty()) {
             allowedMimeTypes = getDefaultAllowedMimeTypes();
         }
+        if (activeContentExtensions == null || activeContentExtensions.isEmpty()) {
+            activeContentExtensions = getDefaultActiveContentExtensions();
+        }
     }
 
     /**
-     * 检查文件扩展名是否被允许
+     * 默认主动内容扩展名列表：服务端可执行脚本与浏览器主动内容。
+     * 普通数据文件（ini/yml/sql 等）不属于主动内容，由 allowedExtensions 决定是否放行。
+     */
+    public static List<String> getDefaultActiveContentExtensions() {
+        return Arrays.asList(
+            // Java 服务端脚本（含本次线上告警出现的 jspx/jspa）
+            "jsp", "jspx", "jspa", "jhtml", "jspf",
+            // PHP 及其变体
+            "php", "php3", "php4", "php5", "php7", "phtml", "pht", "phar",
+            // .NET / 经典 ASP
+            "asp", "aspx", "asa", "asax", "ascx", "ashx", "asmx", "cer", "cdx",
+            // ColdFusion / Perl / Python / Shell 等服务端脚本
+            "cfm", "cfml", "cfc", "py", "rb", "pl", "cgi", "sh", "bash", "bat", "cmd",
+            "ps1", "psm1", "vbs", "vbe", "wsf", "wsh", "hta",
+            // Web 服务器配置文件
+            "htaccess", "htpasswd", "shtml", "stm",
+            // 浏览器主动内容
+            "html", "htm", "xhtml", "svg", "svgz", "xml", "xsl", "xslt", "mht", "mhtml"
+        );
+    }
+
+    /**
+     * 规范化扩展名：去空白、转小写、去掉前导点
+     */
+    public static String normalizeExtension(String extension) {
+        if (extension == null) {
+            return "";
+        }
+        String ext = extension.trim().toLowerCase();
+        while (ext.startsWith(".")) {
+            ext = ext.substring(1);
+        }
+        return ext;
+    }
+
+    /**
+     * 是否属于主动内容（浏览器可直接渲染/执行的格式）
+     */
+    public boolean isActiveContentExtension(String extension) {
+        String ext = normalizeExtension(extension);
+        return !ext.isEmpty() && activeContentExtensions.contains(ext);
+    }
+
+    /**
+     * 检查文件扩展名是否被允许。
+     * strict/audit 模式均以 allowedExtensions 为放行依据（默认拒绝），
+     * dangerousExtensions 与主动内容扩展名作为显式拒绝的双保险；
+     * audit 模式仅放行会被严格策略拒绝的扩展名并交由调用方记录审计。
      */
     public boolean isExtensionAllowed(String extension) {
-        if (extension == null || extension.trim().isEmpty()) {
-            return false;
-        }
-        String ext = extension.toLowerCase().trim();
-        
-        // 先检查黑名单
-        if (dangerousExtensions.contains(ext)) {
-            return false;
-        }
+        return isExtensionAllowed(extension, null);
+    }
 
-        // 只要未命中黑名单，默认允许
-        return true;
+    /**
+     * 检查文件扩展名是否被允许，并通过 auditRejected 告知调用方该扩展名在 strict 模式下会被拒绝
+     * （仅 audit 模式且实际放行时置为 true）
+     */
+    public boolean isExtensionAllowed(String extension, boolean[] auditRejected) {
+        String ext = normalizeExtension(extension);
+        if (ext.isEmpty()) {
+            return false;
+        }
+        // 显式拒绝优先：危险扩展名与主动内容永远不允许
+        if (dangerousExtensions.contains(ext) || activeContentExtensions.contains(ext)) {
+            return false;
+        }
+        boolean allowed = allowedExtensions.contains(ext);
+        if (allowed) {
+            return true;
+        }
+        // 未在白名单：strict 拒绝；audit 放行并标记，供调用方记录审计
+        if (extensionPolicyMode == ExtensionPolicyMode.AUDIT) {
+            if (auditRejected != null) {
+                auditRejected[0] = true;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * 当前是否为审计模式（放行但记录）
+     */
+    public boolean isAuditMode() {
+        return extensionPolicyMode == ExtensionPolicyMode.AUDIT;
     }
 
     /**
@@ -160,8 +245,8 @@ public class UploadSecurityConfig {
      */
     private static List<String> getDefaultAllowedExtensions() {
         return Arrays.asList(
-            // 图片文件
-            "jpg", "jpeg", "png", "gif", "bmp", "webp", "svg", "ico", "tiff", "tif",
+            // 图片文件（svg/svgz 为主动内容，已移至主动内容拒绝列表，不允许上传）
+            "jpg", "jpeg", "png", "gif", "bmp", "webp", "ico", "tiff", "tif",
             // iOS相机图片格式
             "heic", "heif", "raw", "dng",
             // 文档文件

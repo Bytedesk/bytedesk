@@ -136,7 +136,7 @@ RustFS 同样使用宿主机 `19000`（API）和 `19001`（控制台）。
 | open | [properties/open/upload.properties](../../../starter/src/main/resources/properties/open/upload.properties) |
 | noai | [properties/noai/upload.properties](../../../starter/src/main/resources/properties/noai/upload.properties) |
 | prod | 默认导入运行目录下的 `./config/prod/upload.properties`；参考 [仓库模板](../../../starter/src/main/resources/properties/prod/upload.properties) |
-| kingbase | [application-kingbase.properties](../../../starter/src/main/resources/application-kingbase.properties) |
+| kingbase | 不设独立 profile；在 local/open/noai 下设置 `bytedesk.datasource.active=kingbase`，上传配置沿用对应 profile 的 `upload.properties` |
 
 上传与存储配置统一放在 `upload.properties`，不再单独维护 `storage.properties` 或 `minio.properties` 模板，
 存储仅使用 `bytedesk.storage.*`，不再读取旧存储配置键，也不回退到旧配置。
@@ -153,8 +153,20 @@ prod 仅从 `./config/prod/upload.properties` 加载上传与存储配置，不�
 | --- | --- |
 | `bytedesk.upload.dir` / `bytedesk.upload.url` | 本地上传目录和访问地址 |
 | `bytedesk.upload.security.*` | 上传文件大小、类型、文件名等安全限制，切换存储时仍需保留 |
+| `bytedesk.upload.security.extension-policy-mode` | 扩展名策略：`strict`（默认，白名单外一律拒绝）/ `audit`（仅上线前盘点用，放行但记录） |
+| `bytedesk.upload.rate-limit.*` | 匿名上传 `/visitor/api/v1/upload/**` 按 IP / 全局限流，社区版与企业版均生效 |
 | `bytedesk.storage.provider=s3` | 启用统一 S3 兼容存储，适用于 MinIO 和 RustFS |
 | `bytedesk.storage.endpoint/access-key/secret-key/bucket-name` | 对象存储连接和桶配置 |
+| `bytedesk.storage.presigned-put-enabled` | 预签名 PUT 直传开关，默认 `false`（绕过服务端校验，不建议开启） |
+
+### 5.2.1 上传安全边界
+
+- **对象存储不是恶意文件防护。** 切换到 MinIO/RustFS/OSS/COS 只是把文件从应用主机移到对象存储，不校验内容、不拦截病毒，直链上的主动内容同样可能被浏览器渲染。存储切换与上传校验是两件独立的事。
+- **扩展名默认拒绝。** 服务端仅放行 `allowed-extensions` 白名单；`jsp/jspx/jspa/php/phtml/html/svg` 等服务端脚本与主动内容在任何模式下均拒绝上传，历史文件在 `/file/**` 预览时强制以附件下载。
+- **Content-Type 由服务端推导。** 对象存储写入的 `Content-Type` 不再使用客户端提交的值，防止把 `.txt` 声明成 `text/html` 触发存储型 XSS。
+- **所有写路径统一校验。** `/api/v1/upload/file`、`/visitor/api/v1/upload/file`、`/api/v1/minio/upload*`、远程 URL 拉取、网盘上传均经过同一套校验（扩展名/大小/文件签名/图片解码/可选病毒扫描）。
+- **远程 URL 拉取有 SSRF 防护。** 仅允许 `http/https` 且解析到公网地址，逐跳重定向校验，带超时与字节上限；本地临时文件导入仅接受 JVM 临时目录内的文件。
+- **病毒扫描 fail-closed。** `enable-virus-scan=true` 时必须接入 `UploadVirusScanner` 实现；扫描器缺失/超时/异常时上传被拒绝，而不是放行。
 
 ### 5.3 在同一文件中切换存储
 

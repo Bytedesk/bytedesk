@@ -17,7 +17,8 @@
 - noai - 本地开发（关闭 AI）
 - local - 私有本地开发
 - prod - 私有线上部署（模板源，部署时拷贝到 jar 外部 `./config/`）
-- （kingbase 单体 `application-kingbase.properties` 暂未纳入本结构，见 docs/plans/2026-08-26-starter-properties-refactor-plan.md）
+
+> kingbase / postgresql / oracle / h2 不是独立 profile：在 local/noai/open 下通过 `bytedesk.datasource.active` 选库即可（原单体 `application-kingbase.properties` 已解散，Kingbase 专属配置见 `datasource/kingbase.properties`）。
 
 ## 主题拆分约定（2026-08-26 重组）
 

@@ -11,8 +11,8 @@ PROJECT_NAME="${PROJECT_NAME:-bytedesk}"
 # 用法：./restart.sh [关键字...]
 # 关键字任意顺序、任意组合；不传参数等价于 ./restart.sh all（重启项目内全部容器）
 #
-# 数据库（最多选 1 个，默认 mysql）：
-#   mysql | postgresql(别名 pg) | oracle | kingbase(别名 kingbase9)
+# 数据库（最多选 1 个，默认 postgresql）：
+#   postgresql(别名 pg) | mysql | oracle | kingbase(别名 kingbase9)
 # 消息队列（最多选 1 个，默认 artemis）：
 #   artemis | rabbitmq
 # 核心中间件：
@@ -21,6 +21,7 @@ PROJECT_NAME="${PROJECT_NAME:-bytedesk}"
 #   freeswitch | mrcp | coturn | janus
 #   searxng(别名 search) | neo4j | logstash | kibana | minio | rustfs
 #   prometheus | grafana | zipkin | otelcol(别名 opentelemetry) | gotenberg | james
+#   langfuse(Langfuse 容器 3 个：clickhouse → web/worker)
 # 组合关键字：
 #   call   = freeswitch + mrcp
 #   webrtc = coturn + janus
@@ -35,7 +36,7 @@ PROJECT_NAME="${PROJECT_NAME:-bytedesk}"
 #   ./restart.sh freeswitch            # 仅重启 FreeSWITCH
 #   ./restart.sh call                  # 重启 freeswitch + mrcp
 #   ./restart.sh app                   # 仅重启 bytedesk 应用容器
-#   ./restart.sh postgresql rabbitmq middleware
+#   ./restart.sh mysql rabbitmq middleware
 #
 # 说明：
 # - restart 保留容器原有配置（等价 docker restart）；修改 .env 后需重新执行
@@ -45,7 +46,7 @@ PROJECT_NAME="${PROJECT_NAME:-bytedesk}"
 # ============================================================
 
 usage() {
-  sed -n '9,44p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '9,45p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit 1
 }
 
@@ -89,7 +90,8 @@ MRCP_CONTAINER="$(get_env_value MRCP_CONTAINER_NAME mrcp-server-bytedesk)"
 
 # 按依赖顺序排列的已知容器清单（db → redis/es → mq → 组件 → 应用），
 # 未知容器（如自定义 compose 追加的）排在最后
-CANONICAL_ORDER="mysql-bytedesk postgresql-bytedesk oracle-bytedesk kingbase9-bytedesk redis-bytedesk elasticsearch-bytedesk artemis-bytedesk rabbitmq-bytedesk searxng-bytedesk neo4j-bytedesk minio-bytedesk rustfs-bytedesk gotenberg-bytedesk logstash-bytedesk james-bytedesk ${MRCP_CONTAINER} freeswitch-bytedesk coturn-bytedesk janus-bytedesk prometheus-bytedesk grafana-bytedesk zipkin-bytedesk otelcol-bytedesk kibana-bytedesk bytedesk"
+# Langfuse：clickhouse 在前，web/worker 在后，均早于应用
+CANONICAL_ORDER="postgresql-bytedesk mysql-bytedesk oracle-bytedesk kingbase9-bytedesk redis-bytedesk elasticsearch-bytedesk artemis-bytedesk rabbitmq-bytedesk searxng-bytedesk neo4j-bytedesk minio-bytedesk rustfs-bytedesk gotenberg-bytedesk logstash-bytedesk james-bytedesk ${MRCP_CONTAINER} freeswitch-bytedesk coturn-bytedesk janus-bytedesk prometheus-bytedesk grafana-bytedesk zipkin-bytedesk otelcol-bytedesk kibana-bytedesk langfuse-clickhouse langfuse-web langfuse-worker bytedesk"
 
 DB=""
 MQ=""
@@ -132,8 +134,8 @@ set_scope() {
 
 for arg in "$@"; do
   case "${arg}" in
-    mysql) set_db mysql; add_targets mysql-bytedesk ;;
     postgresql|pg) set_db postgresql; add_targets postgresql-bytedesk ;;
+    mysql) set_db mysql; add_targets mysql-bytedesk ;;
     oracle) set_db oracle; add_targets oracle-bytedesk ;;
     kingbase|kingbase9) set_db kingbase; add_targets kingbase9-bytedesk ;;
     artemis) set_mq artemis; add_targets artemis-bytedesk ;;
@@ -156,6 +158,7 @@ for arg in "$@"; do
     otelcol|opentelemetry) add_targets otelcol-bytedesk ;;
     gotenberg) add_targets gotenberg-bytedesk ;;
     james) add_targets james-bytedesk ;;
+    langfuse) add_targets langfuse-clickhouse langfuse-web langfuse-worker ;;
     call)
       add_targets freeswitch-bytedesk "${MRCP_CONTAINER}"
       ;;
@@ -171,9 +174,9 @@ for arg in "$@"; do
     -h|--help|help) usage ;;
     *)
       echo "[ERROR] Unknown keyword: '${arg}'"
-      echo "Allowed: mysql|postgresql|pg|oracle|kingbase|kingbase9 artemis|rabbitmq redis|elasticsearch|es"
+      echo "Allowed: postgresql|pg|mysql|oracle|kingbase|kingbase9 artemis|rabbitmq redis|elasticsearch|es"
       echo "        freeswitch mrcp coturn janus searxng|search neo4j logstash kibana minio rustfs prometheus grafana zipkin otelcol gotenberg"
-      echo "        james call webrtc obs app middleware all"
+      echo "        james call webrtc obs langfuse app middleware all"
       exit 1
       ;;
   esac
@@ -188,13 +191,13 @@ if [[ -z "${SCOPE}" && -z "${TARGETS}" ]]; then
   SCOPE="all"
 fi
 
-# middleware = redis + elasticsearch + 所选 db（默认 mysql）+ 所选 mq（默认 artemis）
+# middleware = redis + elasticsearch + 所选 db（默认 postgresql）+ 所选 mq（默认 artemis）
 if [[ "${SCOPE}" == "middleware" ]]; then
-  DB="${DB:-mysql}"
+  DB="${DB:-postgresql}"
   MQ="${MQ:-artemis}"
   case "${DB}" in
-    mysql) add_targets mysql-bytedesk ;;
     postgresql) add_targets postgresql-bytedesk ;;
+    mysql) add_targets mysql-bytedesk ;;
     oracle) add_targets oracle-bytedesk ;;
     kingbase) add_targets kingbase9-bytedesk ;;
   esac

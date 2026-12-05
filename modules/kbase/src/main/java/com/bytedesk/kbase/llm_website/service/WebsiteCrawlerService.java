@@ -28,7 +28,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 
-import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
@@ -37,6 +36,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import com.bytedesk.core.uid.UidUtils;
+import com.bytedesk.kbase.llm_webpage.WebpageContentFetcher;
 import com.bytedesk.kbase.llm_webpage.WebpageEntity;
 import com.bytedesk.kbase.llm_webpage.WebpageRepository;
 import com.bytedesk.kbase.llm_website.WebsiteEntity;
@@ -63,6 +63,7 @@ public class WebsiteCrawlerService {
     private final WebpageRepository webpageRepository;
     private final WebsiteCrawlTaskRepository crawlTaskRepository;
     private final UidUtils uidUtils;
+    private final WebpageContentFetcher webpageContentFetcher;
 
     // 线程池，用于并发抓取
     private final ExecutorService crawlExecutor = Executors.newVirtualThreadPerTaskExecutor();
@@ -88,7 +89,7 @@ public class WebsiteCrawlerService {
                 WebsiteCrawlTask task = createCrawlTask(website, config);
                 activeTasks.put(task.getTaskId(), task);
                 
-                log.info("开始整站抓取: {} (任务ID: {})", website.getUrl(), task.getTaskId());
+                log.info("开始整站抓取 (任务ID: {})", task.getTaskId());
                 
                 // 执行抓取
                 WebsiteCrawlResult result = performCrawl(website, task, config);
@@ -156,7 +157,7 @@ public class WebsiteCrawlerService {
                             task.setProcessedPages(successCount.get() + failureCount.get());
                             
                         } catch (Exception e) {
-                            log.error("抓取单页失败: {}", url, e);
+                            log.error("抓取单页失败，异常类型: {}", e.getClass().getSimpleName());
                             failureCount.incrementAndGet();
                         }
                     }, crawlExecutor);
@@ -206,14 +207,8 @@ public class WebsiteCrawlerService {
             
             visitedUrls.add(url);
             
-            log.debug("抓取页面: {}", url);
-            
-            // 使用JSoup抓取页面
-            Document doc = Jsoup.connect(url)
-                .timeout(config.getTimeout())
-                .userAgent(config.getUserAgent())
-                .followRedirects(true)
-                .get();
+            log.debug("抓取页面");
+            Document doc = webpageContentFetcher.fetch(url, config.getTimeout(), config.getUserAgent());
             
             // 提取页面内容
             String title = doc.title();
@@ -225,7 +220,7 @@ public class WebsiteCrawlerService {
             
             // 验证内容有效性
             if (!isValidContent(content, config)) {
-                log.warn("页面内容无效，跳过: {}", url);
+                log.warn("页面内容无效，跳过");
                 return false;
             }
             
@@ -245,7 +240,7 @@ public class WebsiteCrawlerService {
             return true;
             
         } catch (Exception e) {
-            log.error("抓取单页失败: {}", url, e);
+            log.error("抓取单页失败，异常类型: {}", e.getClass().getSimpleName());
             return false;
         }
     }
@@ -422,7 +417,7 @@ public class WebsiteCrawlerService {
                 existingPage.setEnabled(true);
                 webpageRepository.save(existingPage);
                 
-                log.debug("更新现有网页: {}", url);
+                log.debug("更新现有网页");
             } else {
                 // 创建新页面
                 WebpageEntity newPage = WebpageEntity.builder()
@@ -438,11 +433,11 @@ public class WebsiteCrawlerService {
                 
                 webpageRepository.save(newPage);
                 
-                log.debug("创建新网页: {}", url);
+                log.debug("创建新网页");
             }
             
         } catch (Exception e) {
-            log.error("创建或更新网页失败: {}", url, e);
+            log.error("创建或更新网页失败，异常类型: {}", e.getClass().getSimpleName());
         }
     }
 
@@ -500,10 +495,7 @@ public class WebsiteCrawlerService {
         List<String> urls = new ArrayList<>();
         
         try {
-            Document doc = Jsoup.connect(sitemapUrl)
-                .timeout(10000)
-                .userAgent("Mozilla/5.0 (compatible; BytedeskBot/1.0; +https://www.bytedesk.com/bot)")
-                .get();
+            Document doc = webpageContentFetcher.fetch(sitemapUrl);
             
             // 解析XML格式的sitemap
             Elements urlElements = doc.select("url > loc");
@@ -514,10 +506,10 @@ public class WebsiteCrawlerService {
                 }
             }
             
-            log.info("从sitemap解析到 {} 个URL: {}", urls.size(), sitemapUrl);
+            log.info("从sitemap解析到 {} 个URL", urls.size());
             
         } catch (Exception e) {
-            log.error("解析sitemap失败: {}", sitemapUrl, e);
+            log.error("解析sitemap失败，异常类型: {}", e.getClass().getSimpleName());
         }
         
         return urls;

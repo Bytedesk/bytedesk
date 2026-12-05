@@ -1,78 +1,72 @@
 /*
  * @Author: jackning 270580156@qq.com
- * @Date: 2025-02-19 09:39:15
+ * @Date: 2025-02-13 13:41:56
  * @LastEditors: jackning 270580156@qq.com
- * @LastEditTime: 2025-09-24 16:03:38
+ * @LastEditTime: 2026-12-02 13:50:00
  * @Description: bytedesk.com https://github.com/Bytedesk/bytedesk
- *   Please be aware of the BSL license restrictions before installing Bytedesk IM – 
- *  selling, reselling, or hosting Bytedesk IM as a service is a breach of the terms and automatically terminates your rights under the license. 
- *  Business Source License 1.1: https://github.com/Bytedesk/bytedesk/blob/main/LICENSE 
- *  contact: 270580156@qq.com 
- * 
- * Copyright (c) 2025 by bytedesk.com, All Rights Reserved. 
+ *   Please be aware of the BSL license restrictions before installing Bytedesk IM –
+ *  selling, reselling, or hosting Bytedesk IM as a service is a breach of the terms and automatically terminates your rights under the license.
+ *  Business Source License 1.1: https://github.com/Bytedesk/bytedesk/blob/main/LICENSE
+ *  contact: 270580156@qq.com
+ * Copyright (c) 2026 by bytedesk.com, All Rights Reserved.
  */
 package com.bytedesk.ai.provider.zhipuai.chat;
 
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
-import reactor.core.publisher.Flux;
-
-import ai.z.openapi.ZhipuAiClient;
-import ai.z.openapi.service.model.ChatCompletionCreateParams;
-import ai.z.openapi.service.model.ChatCompletionResponse;
-import ai.z.openapi.service.model.ChatFunction;
-import ai.z.openapi.service.model.ChatFunctionParameterProperty;
-import ai.z.openapi.service.model.ChatFunctionParameters;
-import ai.z.openapi.service.model.ChatMessage;
-import ai.z.openapi.service.model.ChatMessageRole;
-import ai.z.openapi.service.model.ChatThinking;
-import ai.z.openapi.service.model.Delta;
-import ai.z.openapi.service.model.FileUrl;
-import ai.z.openapi.service.model.ImageUrl;
-import ai.z.openapi.service.model.MessageContent;
-import ai.z.openapi.service.model.VideoUrl;
-import com.bytedesk.core.config.properties.BytedeskProperties;
-import com.bytedesk.core.utils.JsonResult;
-
+import java.io.File;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.io.File;
-import java.io.IOException;
-import java.nio.file.Files;
+
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import com.bytedesk.ai.provider.zhipuai.chat.ZhipuaiChatMessage.ZhipuaiContentPart;
+import com.bytedesk.core.config.properties.BytedeskProperties;
+import com.bytedesk.core.utils.JsonResult;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import reactor.core.publisher.Flux;
 
 /**
- * 智谱AI接口 - 使用 zai-sdk
- * https://docs.bigmodel.cn/cn/guide/models/vlm/glm-4.5v#java
- * https://github.com/zai-org/z-ai-sdk-java
+ * 智谱 调试接口（仅 {@code bytedesk.debug=true} 时可用）。
+ *
+ * <p>
+ * 2026-12-02（规划 P0 SDK 替代）：移除对 z-ai-sdk 的直接依赖——
+ * 原先本类直接持有 {@code ZhipuAiClient} 并自行拼装 {@code ChatCompletionCreateParams}，
+ * 现统一改为通过 {@link ZhipuaiChatService} / {@link ZhipuaiApi}（RestClient）调用；
+ * Function Calling 的入参改为原始 JSON Map，与官方 {@code tools[].function} 同形，无需再做类型转换。
+ * </p>
  */
 @Slf4j
 @RestController
 @RequestMapping("/zhipuai")
 @RequiredArgsConstructor
 @ConditionalOnProperty(prefix = "spring.ai.zhipuai.chat", name = "enabled", havingValue = "true", matchIfMissing = false)
-@ConditionalOnBean(ZhipuAiClient.class)
+@ConditionalOnBean(ZhipuaiApi.class)
 public class ZhipuaiChatController {
 
-    private final ZhipuAiClient zhipuAiClient;
+    private final ZhipuaiApi zhipuaiApi;
+
     private final BytedeskProperties bytedeskProperties;
+
     private final ZhipuaiChatService zhipuaiChatService;
+
     @Qualifier("virtualAsyncExecutor")
     private final ExecutorService executorService;
 
+    private static final String VLM_MODEL = "glm-4.5v";
+
     /**
-     * 同步调用 - 参考 ChatCompletionExample
+     * 同步调用
      * GET http://127.0.0.1:9003/zhipuai/sync?message=hello
      */
     @GetMapping("/sync")
@@ -91,7 +85,7 @@ public class ZhipuaiChatController {
     }
 
     /**
-     * 流式调用 - 参考 ChatCompletionStreamExample
+     * 流式调用
      * GET http://127.0.0.1:9003/zhipuai/stream?message=hello
      */
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -149,7 +143,7 @@ public class ZhipuaiChatController {
     /**
      * 角色扮演
      * GET
-     * http://127.0.0.1:9003/zhipuai/roleplay?message=hello&amp;amp;amp;userInfo=...&amp;botInfo=...&amp;botName=...&userName=...
+     * http://127.0.0.1:9003/zhipuai/roleplay?message=hello&userInfo=...&botInfo=...&botName=...&userName=...
      */
     @GetMapping("/roleplay")
     public ResponseEntity<JsonResult<?>> rolePlayChat(
@@ -175,6 +169,10 @@ public class ZhipuaiChatController {
     /**
      * Function Calling 同步调用
      * POST http://127.0.0.1:9003/zhipuai/function-call
+     *
+     * <pre>
+     * {"message":"...","functions":[{"name":"get_weather","description":"...","parameters":{"type":"object","properties":{...}}}]}
+     * </pre>
      */
     @PostMapping("/function-call")
     public ResponseEntity<JsonResult<?>> functionCallingChat(@RequestBody Map<String, Object> request) {
@@ -184,19 +182,7 @@ public class ZhipuaiChatController {
 
         try {
             String message = (String) request.get("message");
-            @SuppressWarnings("unchecked")
-            List<Map<String, Object>> functionsData = (List<Map<String, Object>>) request.get("functions");
-
-            List<ChatFunction> functions = new ArrayList<>();
-            for (Map<String, Object> funcData : functionsData) {
-                ChatFunction function = ChatFunction.builder()
-                        .name((String) funcData.get("name"))
-                        .description((String) funcData.get("description"))
-                        .parameters(createFunctionParameters(getMapSafely(funcData, "parameters")))
-                        .build();
-                functions.add(function);
-            }
-
+            List<Map<String, Object>> functions = extractFunctions(request);
             String result = zhipuaiChatService.functionCallingChat(message, functions);
             return ResponseEntity.ok(JsonResult.success(result));
         } catch (Exception e) {
@@ -214,79 +200,67 @@ public class ZhipuaiChatController {
         if (!bytedeskProperties.getDebug()) {
             return Flux.empty();
         }
-
         try {
             String message = (String) request.get("message");
-            @SuppressWarnings("unchecked")
-            List<Map<String, Object>> functionsData = (List<Map<String, Object>>) request.get("functions");
-
-            List<ChatFunction> functions = new ArrayList<>();
-            for (Map<String, Object> funcData : functionsData) {
-                ChatFunction function = ChatFunction.builder()
-                        .name((String) funcData.get("name"))
-                        .description((String) funcData.get("description"))
-                        .parameters(createFunctionParameters(getMapSafely(funcData, "parameters")))
-                        .build();
-                functions.add(function);
-            }
-
-            return zhipuaiChatService.functionCallingChatStream(message, functions);
+            List<Map<String, Object>> functions = extractFunctions(request);
+            return zhipuaiChatService.functionCallingChatStream(message, functions)
+                    .map(chunk -> "data: " + chunk + "\n\n");
         } catch (Exception e) {
-            log.error("Error in function calling chat stream", e);
-            return Flux.just("Error: " + e.getMessage());
+            log.error("Error in function calling stream", e);
+            return Flux.just("data: Error: " + e.getMessage() + "\n\n");
         }
     }
 
     /**
-     * 创建函数参数
+     * 从请求体提取 functions（原始 JSON，与官方 tools[].function 同形，直接透传）。
      */
-    private ChatFunctionParameters createFunctionParameters(Map<String, Object> paramsData) {
-        if (paramsData == null) {
-            return null;
+    private static List<Map<String, Object>> extractFunctions(Map<String, Object> request) {
+        Object raw = request.get("functions");
+        if (raw == null) {
+            return List.of();
         }
-
-        ChatFunctionParameters parameters = new ChatFunctionParameters();
-        parameters.setType((String) paramsData.get("type"));
-
-        Map<String, Object> properties = getMapSafely(paramsData, "properties");
-        if (properties != null) {
-            Map<String, ChatFunctionParameterProperty> convertedProperties = new HashMap<>();
-            for (Map.Entry<String, Object> entry : properties.entrySet()) {
-                if (!(entry.getValue() instanceof Map<?, ?> rawProperty)) {
-                    continue;
+        if (raw instanceof List<?> list) {
+            List<Map<String, Object>> result = new ArrayList<>();
+            for (Object item : list) {
+                if (!(item instanceof Map<?, ?> map)) {
+                    throw new IllegalArgumentException("Each function must be an object");
                 }
-
-                @SuppressWarnings("unchecked")
-                Map<String, Object> propertyMap = (Map<String, Object>) rawProperty;
-                ChatFunctionParameterProperty property = ChatFunctionParameterProperty.builder()
-                        .type((String) propertyMap.get("type"))
-                        .description((String) propertyMap.get("description"))
-                        .enums(getListSafely(propertyMap, "enum"))
-                        .build();
-                convertedProperties.put(entry.getKey(), property);
+                Map<String, Object> function = new HashMap<>();
+                map.forEach((key, value) -> {
+                    if (!(key instanceof String name)) {
+                        throw new IllegalArgumentException("Function keys must be strings");
+                    }
+                    function.put(name, value);
+                });
+                result.add(function);
             }
-            parameters.setProperties(convertedProperties);
+            return result;
         }
-
-        return parameters;
+        throw new IllegalArgumentException("functions must be an array");
     }
 
-    /**
-     * 安全地获取Map类型的数据
-     */
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> getMapSafely(Map<String, Object> data, String key) {
-        Object value = data.get(key);
-        return value instanceof Map ? (Map<String, Object>) value : null;
+    /** 构造一个 function 工具的原始 JSON（与官方 tools[].function 同形）。 */
+    private static Map<String, Object> function(String name, String description, Map<String, Object> parameters) {
+        Map<String, Object> function = new HashMap<>();
+        function.put("name", name);
+        function.put("description", description);
+        function.put("parameters", parameters);
+        return function;
     }
 
-    /**
-     * 安全地获取List类型的数据
-     */
-    @SuppressWarnings("unchecked")
-    private List<String> getListSafely(Map<String, Object> data, String key) {
-        Object value = data.get(key);
-        return value instanceof List ? (List<String>) value : null;
+    /** 构造 JSON Schema：{"type":"object","properties":{"name":{"type":"string","description":"..."}}} */
+    private static Map<String, Object> objectSchema(Map<String, Map<String, Object>> properties) {
+        Map<String, Object> schema = new HashMap<>();
+        schema.put("type", "object");
+        schema.put("properties", properties);
+        return schema;
+    }
+
+    private static Map<String, Object> stringProperty(String description) {
+        Map<String, Object> property = new HashMap<>();
+        property.put("type", "string");
+        property.put("description", description);
+        return property;
     }
 
     /**
@@ -300,26 +274,10 @@ public class ZhipuaiChatController {
         }
 
         try {
-            List<ChatFunction> functions = new ArrayList<>();
-
-            // 定义天气查询函数
-            Map<String, ChatFunctionParameterProperty> properties = new HashMap<>();
-            properties.put("city", ChatFunctionParameterProperty.builder()
-                    .type("string")
-                    .description("城市名称")
-                    .build());
-
-            ChatFunctionParameters parameters = new ChatFunctionParameters();
-            parameters.setType("object");
-            parameters.setProperties(properties);
-
-            ChatFunction weatherFunction = ChatFunction.builder()
-                    .name("get_weather")
-                    .description("获取指定城市的天气信息")
-                    .parameters(parameters)
-                    .build();
-
-            functions.add(weatherFunction);
+            Map<String, Map<String, Object>> properties = new HashMap<>();
+            properties.put("city", stringProperty("城市名称"));
+            List<Map<String, Object>> functions = List.of(
+                    function("get_weather", "获取指定城市的天气信息", objectSchema(properties)));
 
             String message = "请告诉我" + city + "的天气情况";
             String result = zhipuaiChatService.functionCallingChat(message, functions);
@@ -332,7 +290,7 @@ public class ZhipuaiChatController {
 
     /**
      * 示例：查询航班信息的 Function Calling
-     * GET http://127.0.0.1:9003/zhipuai/flight?from=成都&amp;amp;amp;to=北京
+     * GET http://127.0.0.1:9003/zhipuai/flight?from=成都&to=北京
      */
     @GetMapping("/flight")
     public ResponseEntity<JsonResult<?>> flightFunctionCall(
@@ -343,30 +301,11 @@ public class ZhipuaiChatController {
         }
 
         try {
-            List<ChatFunction> functions = new ArrayList<>();
-
-            // 定义航班查询函数
-            Map<String, ChatFunctionParameterProperty> properties = new HashMap<>();
-            properties.put("departure", ChatFunctionParameterProperty.builder()
-                    .type("string")
-                    .description("出发城市")
-                    .build());
-            properties.put("destination", ChatFunctionParameterProperty.builder()
-                    .type("string")
-                    .description("目的地城市")
-                    .build());
-
-            ChatFunctionParameters parameters = new ChatFunctionParameters();
-            parameters.setType("object");
-            parameters.setProperties(properties);
-
-            ChatFunction flightFunction = ChatFunction.builder()
-                    .name("query_flight_prices")
-                    .description("查询航班价格信息")
-                    .parameters(parameters)
-                    .build();
-
-            functions.add(flightFunction);
+            Map<String, Map<String, Object>> properties = new HashMap<>();
+            properties.put("departure", stringProperty("出发城市"));
+            properties.put("destination", stringProperty("目的地城市"));
+            List<Map<String, Object>> functions = List.of(
+                    function("query_flight_prices", "查询航班价格信息", objectSchema(properties)));
 
             String message = "请查询从" + from + "到" + to + "的航班价格";
             String result = zhipuaiChatService.functionCallingChat(message, functions);
@@ -740,102 +679,67 @@ public class ZhipuaiChatController {
 
     /**
      * https://docs.bigmodel.cn/cn/guide/models/vlm/glm-4.5v#java
-     * 
+     *
      * 测试智谱AI: GLM-4.5v模型，带图片输入，描述图片内容。同步接口
      * GET http://127.0.0.1:9003/zhipuai/test/glm4.5v
      */
     @GetMapping("/test/glm4.5v")
     public ResponseEntity<JsonResult<?>> testZhipuai() {
-        ChatCompletionCreateParams request = ChatCompletionCreateParams.builder()
-                .model("glm-4.5v")
-                .messages(Arrays.asList(
-                        ChatMessage.builder()
-                                .role(ChatMessageRole.USER.value())
-                                .content(Arrays.asList(
-                                        MessageContent.builder()
-                                                .type("text")
-                                                .text("描述下这张图片")
-                                                .build(),
-                                        MessageContent.builder()
-                                                .type("image_url")
-                                                .imageUrl(ImageUrl.builder()
-                                                        .url("https://aigc-files.bigmodel.cn/api/cogview/20250723213827da171a419b9b4906_0.png")
-                                                        .build())
-                                                .build()))
-                                .build()))
-                .build();
-
-        ChatCompletionResponse response = zhipuAiClient.chat().createChatCompletion(request);
-
-        if (response.isSuccess()) {
-            Object reply = response.getData().getChoices().get(0).getMessage();
-            log.info("Zhipuai test reply: {}", reply);
-            return ResponseEntity.ok(JsonResult.success(reply));
-        } else {
-            log.error("错误: " + response.getMsg());
-            return ResponseEntity.ok(JsonResult.error("Zhipuai test failed: " + response.getMsg()));
+        if (!bytedeskProperties.getDebug()) {
+            return ResponseEntity.ok(JsonResult.error("Zhipuai service is not available"));
+        }
+        try {
+            ZhipuaiChatCompletionRequest request = vlmRequest(List.of(
+                    ZhipuaiContentPart.text("描述下这张图片"),
+                    ZhipuaiContentPart.imageUrl(
+                            "https://aigc-files.bigmodel.cn/api/cogview/20250723213827da171a419b9b4906_0.png")));
+            ZhipuaiChatCompletion response = zhipuaiApi.chatCompletion(request);
+            return toVlmResult(response, "Zhipuai test reply");
+        } catch (Exception e) {
+            log.error("Error in testZhipuai", e);
+            return ResponseEntity.ok(JsonResult.error("Zhipuai test failed: " + e.getMessage()));
         }
     }
 
     /**
      * https://docs.bigmodel.cn/cn/guide/models/vlm/glm-4.5v#java
-     * 
+     *
      * 测试智谱AI: GLM-4.5v模型，带图片输入，描述图片内容。异步接口
      * GET http://127.0.0.1:9003/zhipuai/test/glm4.5v/async
      */
     @GetMapping(value = "/test/glm4.5v/async", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter testZhipuaiAsync() {
         SseEmitter emitter = new SseEmitter(180_000L); // 3分钟超时
+        if (!bytedeskProperties.getDebug()) {
+            emitter.complete();
+            return emitter;
+        }
 
         executorService.execute(() -> {
             try {
-                ChatCompletionCreateParams request = ChatCompletionCreateParams.builder()
-                        .model("glm-4.5v")
-                        .messages(Arrays.asList(
-                                ChatMessage.builder()
-                                        .role(ChatMessageRole.USER.value())
-                                        .content(Arrays.asList(
-                                                MessageContent.builder()
-                                                        .type("text")
-                                                        .text("从右边数第二瓶啤酒的坐标?  以 [[xmin,ymin,xmax,ymax]] format 格式返回")
-                                                        .build(),
-                                                MessageContent.builder()
-                                                        .type("image_url")
-                                                        .imageUrl(ImageUrl.builder()
-                                                                .url("https://cloudcovert-1305175928.cos.ap-guangzhou.myqcloud.com/%E5%9B%BE%E7%89%87grounding.PNG")
-                                                                .build())
-                                                        .build()))
-                                        .build()))
-                        .stream(true)
-                        .build();
-                ChatCompletionResponse response = zhipuAiClient.chat().createChatCompletion(request);
-
-                if (response.isSuccess()) {
-                    response.getFlowable().subscribe(
-                            // Process streaming message data
-                            data -> {
-                                try {
-                                    if (data.getChoices() != null && !data.getChoices().isEmpty()) {
-                                        Delta delta = data.getChoices().get(0).getDelta();
-                                        log.info("SSE send: {}", delta);
-                                        emitter.send(delta.toString());
-                                    }
-                                } catch (Exception e) {
-                                    log.error("SSE send error", e);
-                                    emitter.completeWithError(e);
+                ZhipuaiChatCompletionRequest request = vlmRequest(List.of(
+                        ZhipuaiContentPart.text("从右边数第二瓶啤酒的坐标?  以 [[xmin,ymin,xmax,ymax]] format 格式返回"),
+                        ZhipuaiContentPart.imageUrl(
+                                "https://cloudcovert-1305175928.cos.ap-guangzhou.myqcloud.com/%E5%9B%BE%E7%89%87grounding.PNG")))
+                        .toBuilder().stream(true).build();
+                zhipuaiApi.chatCompletionStream(request,
+                        chunk -> {
+                            try {
+                                if (chunk.choices() != null && !chunk.choices().isEmpty()) {
+                                    String delta = chunk.firstText();
+                                    log.info("SSE send: {}", delta);
+                                    emitter.send(SseEmitter.event().data(delta));
                                 }
-                            },
-                            // Process streaming response error
-                            error -> {
-                                log.error("SSE stream error", error);
-                                emitter.completeWithError(error);
-                            },
-                            // Process streaming response completion event
-                            () -> emitter.complete());
-                } else {
-                    emitter.send(SseEmitter.event().data("Error: " + response.getMsg()));
-                    emitter.complete();
-                }
+                            } catch (Exception e) {
+                                log.error("SSE send error", e);
+                                emitter.completeWithError(e);
+                            }
+                        },
+                        error -> {
+                            log.error("SSE stream error", error);
+                            emitter.completeWithError(error);
+                        },
+                        emitter::complete);
             } catch (Exception e) {
                 log.error("Error in testZhipuaiAsync SSE", e);
                 try {
@@ -865,184 +769,116 @@ public class ZhipuaiChatController {
 
     /**
      * https://docs.bigmodel.cn/cn/guide/models/vlm/glm-4.5v#java-2
-     * 图片理解，多张图片
-     * 不支持同时理解文件、视频和图像。
-     * Get http://127.0.0.1:9003/zhipuai/test/glm4.5v/image
+     * 图片理解，多张图片。不支持同时理解文件、视频和图像。
+     * GET http://127.0.0.1:9003/zhipuai/test/glm4.5v/image
      */
     @GetMapping("/test/glm4.5v/image")
     public ResponseEntity<JsonResult<?>> testZhipuaiMultiModelImage() {
-        ChatCompletionCreateParams request = ChatCompletionCreateParams.builder()
-                .model("glm-4.5v")
-                .messages(Arrays.asList(
-                        ChatMessage.builder()
-                                .role(ChatMessageRole.USER.value())
-                                .content(Arrays.asList(
-                                        MessageContent.builder()
-                                                .type("image_url")
-                                                .imageUrl(ImageUrl.builder()
-                                                        .url("https://cdn.bigmodel.cn/static/logo/register.png")
-                                                        .build())
-                                                .build(),
-                                        MessageContent.builder()
-                                                .type("image_url")
-                                                .imageUrl(ImageUrl.builder()
-                                                        .url("https://cdn.bigmodel.cn/static/logo/api-key.png")
-                                                        .build())
-                                                .build(),
-                                        MessageContent.builder()
-                                                .type("text")
-                                                .text("What are the pics talk about?")
-                                                .build()))
-                                .build()))
-                .thinking(ChatThinking.builder()
-                        .type("enabled")
-                        .build())
-                .build();
-
-        ChatCompletionResponse response = zhipuAiClient.chat().createChatCompletion(request);
-
-        if (response.isSuccess()) {
-            Object reply = response.getData().getChoices().get(0).getMessage();
-            log.info("Zhipuai multi-image reply: {}", reply);
-            return ResponseEntity.ok(JsonResult.success(reply));
-        } else {
-            log.error("Error in testZhipuaiMultiModelImage: {}", response.getMsg());
-            return ResponseEntity.ok(JsonResult.error(response.getMsg()));
+        if (!bytedeskProperties.getDebug()) {
+            return ResponseEntity.ok(JsonResult.error("Zhipuai service is not available"));
+        }
+        try {
+            ZhipuaiChatCompletionRequest request = vlmRequest(List.of(
+                    ZhipuaiContentPart.imageUrl("https://cdn.bigmodel.cn/static/logo/register.png"),
+                    ZhipuaiContentPart.imageUrl("https://cdn.bigmodel.cn/static/logo/api-key.png"),
+                    ZhipuaiContentPart.text("What are the pics talk about?")))
+                    .toBuilder().thinking(Map.of("type", "enabled")).build();
+            return toVlmResult(zhipuaiApi.chatCompletion(request), "Zhipuai multi-image reply");
+        } catch (Exception e) {
+            log.error("Error in testZhipuaiMultiModelImage", e);
+            return ResponseEntity.ok(JsonResult.error(e.getMessage()));
         }
     }
 
     /**
      * 传入Base64图片，图片理解
-     * Get http://127.0.0.1:9003/zhipuai/test/glm4.5v/base64
+     * GET http://127.0.0.1:9003/zhipuai/test/glm4.5v/base64
      */
     @GetMapping("/test/glm4.5v/base64")
-    public ResponseEntity<JsonResult<?>> testZhipuaiBase64Image() throws IOException {
-
+    public ResponseEntity<JsonResult<?>> testZhipuaiBase64Image() throws java.io.IOException {
+        if (!bytedeskProperties.getDebug()) {
+            return ResponseEntity.ok(JsonResult.error("Zhipuai service is not available"));
+        }
         String file = ClassLoader.getSystemResource("your/path/xxx.png").getFile();
-        byte[] bytes = Files.readAllBytes(new File(file).toPath());
-        Base64.Encoder encoder = Base64.getEncoder();
-        String base64 = encoder.encodeToString(bytes);
+        byte[] bytes = java.nio.file.Files.readAllBytes(new java.io.File(file).toPath());
+        String base64 = Base64.getEncoder().encodeToString(bytes);
 
-        ChatCompletionCreateParams request = ChatCompletionCreateParams.builder()
-                .model("glm-4.5v")
-                .messages(Arrays.asList(
-                        ChatMessage.builder()
-                                .role(ChatMessageRole.USER.value())
-                                .content(Arrays.asList(
-                                        MessageContent.builder()
-                                                .type("image_url")
-                                                .imageUrl(ImageUrl.builder()
-                                                        .url(base64)
-                                                        .build())
-                                                .build(),
-                                        MessageContent.builder()
-                                                .type("text")
-                                                .text("What are the pics talk about?")
-                                                .build()))
-                                .build()))
-                .thinking(ChatThinking.builder().type("enabled").build())
-                .build();
-
-        ChatCompletionResponse response = zhipuAiClient.chat().createChatCompletion(request);
-
-        if (response.isSuccess()) {
-            Object reply = response.getData().getChoices().get(0).getMessage();
-            log.info("Zhipuai base64-image reply: {}", reply);
-            return ResponseEntity.ok(JsonResult.success(reply));
-        } else {
-            log.error("Error in testZhipuaiBase64Image: {}", response.getMsg());
-            return ResponseEntity.ok(JsonResult.error(response.getMsg()));
+        try {
+            ZhipuaiChatCompletionRequest request = vlmRequest(List.of(
+                    ZhipuaiContentPart.imageUrl(base64),
+                    ZhipuaiContentPart.text("What are the pics talk about?")))
+                    .toBuilder().thinking(Map.of("type", "enabled")).build();
+            return toVlmResult(zhipuaiApi.chatCompletion(request), "Zhipuai base64-image reply");
+        } catch (Exception e) {
+            log.error("Error in testZhipuaiBase64Image", e);
+            return ResponseEntity.ok(JsonResult.error(e.getMessage()));
         }
     }
 
     /**
      * 视频理解
-     * Get http://127.0.0.1:9003/zhipuai/test/glm4.5v/video
+     * GET http://127.0.0.1:9003/zhipuai/test/glm4.5v/video
      */
     @GetMapping("/test/glm4.5v/video")
     public ResponseEntity<JsonResult<?>> testZhipuaiMultiModelVideo() {
-
-        ChatCompletionCreateParams request = ChatCompletionCreateParams.builder()
-                .model("glm-4.5v")
-                .messages(Arrays.asList(
-                        ChatMessage.builder()
-                                .role(ChatMessageRole.USER.value())
-                                .content(Arrays.asList(
-                                        MessageContent.builder()
-                                                .type("video_url")
-                                                .videoUrl(VideoUrl.builder()
-                                                        .url("https://cdn.bigmodel.cn/agent-demos/lark/113123.mov")
-                                                        .build())
-                                                .build(),
-                                        MessageContent.builder()
-                                                .type("text")
-                                                .text("What are the video show about?")
-                                                .build()))
-                                .build()))
-                .thinking(ChatThinking.builder()
-                        .type("enabled")
-                        .build())
-                .build();
-
-        ChatCompletionResponse response = zhipuAiClient.chat().createChatCompletion(request);
-
-        if (response.isSuccess()) {
-            Object reply = response.getData().getChoices().get(0).getMessage();
-            log.info("Zhipuai video reply: {}", reply);
-            return ResponseEntity.ok(JsonResult.success(reply));
-        } else {
-            log.error("Error in testZhipuaiMultiModelVideo: {}", response.getMsg());
-            return ResponseEntity.ok(JsonResult.error(response.getMsg()));
+        if (!bytedeskProperties.getDebug()) {
+            return ResponseEntity.ok(JsonResult.error("Zhipuai service is not available"));
+        }
+        try {
+            ZhipuaiChatCompletionRequest request = vlmRequest(List.of(
+                    ZhipuaiContentPart.videoUrl("https://cdn.bigmodel.cn/agent-demos/lark/113123.mov"),
+                    ZhipuaiContentPart.text("What are the video show about?")))
+                    .toBuilder().thinking(Map.of("type", "enabled")).build();
+            return toVlmResult(zhipuaiApi.chatCompletion(request), "Zhipuai video reply");
+        } catch (Exception e) {
+            log.error("Error in testZhipuaiMultiModelVideo", e);
+            return ResponseEntity.ok(JsonResult.error(e.getMessage()));
         }
     }
 
     /**
      * 文本理解
-     * Get http://127.0.0.1:9003/zhipuai/test/glm4.5v/file
+     * GET http://127.0.0.1:9003/zhipuai/test/glm4.5v/file
      */
     @GetMapping("/test/glm4.5v/file")
     public ResponseEntity<JsonResult<?>> testZhipuaiMultiModelFile() {
-
-        ChatCompletionCreateParams request = ChatCompletionCreateParams.builder()
-                .model("glm-4.5v")
-                .messages(Arrays.asList(
-                        ChatMessage.builder()
-                                .role(ChatMessageRole.USER.value())
-                                .content(Arrays.asList(
-                                        MessageContent.builder()
-                                                .type("file_url")
-                                                .fileUrl(FileUrl.builder()
-                                                        .url("https://cdn.bigmodel.cn/static/demo/demo2.txt")
-                                                        .build())
-                                                .build(),
-                                        MessageContent.builder()
-                                                .type("file_url")
-                                                .fileUrl(FileUrl.builder()
-                                                        .url("https://cdn.bigmodel.cn/static/demo/demo1.pdf")
-                                                        .build())
-                                                .build(),
-                                        MessageContent.builder()
-                                                .type("text")
-                                                .text("What are the files show about?")
-                                                .build()))
-                                .build()))
-                .thinking(ChatThinking.builder()
-                        .type("enabled")
-                        .build())
-                .build();
-
-        ChatCompletionResponse response = zhipuAiClient.chat().createChatCompletion(request);
-
-        if (response.isSuccess()) {
-            Object reply = response.getData().getChoices().get(0).getMessage();
-            log.info("Zhipuai file reply: {}", reply);
-            return ResponseEntity.ok(JsonResult.success(reply));
-        } else {
-            log.error("Error in testZhipuaiMultiModelFile: {}", response.getMsg());
-            return ResponseEntity.ok(JsonResult.error(response.getMsg()));
+        if (!bytedeskProperties.getDebug()) {
+            return ResponseEntity.ok(JsonResult.error("Zhipuai service is not available"));
+        }
+        try {
+            ZhipuaiChatCompletionRequest request = vlmRequest(List.of(
+                    ZhipuaiContentPart.fileUrl("https://cdn.bigmodel.cn/static/demo/demo2.txt"),
+                    ZhipuaiContentPart.fileUrl("https://cdn.bigmodel.cn/static/demo/demo1.pdf"),
+                    ZhipuaiContentPart.text("What are the files show about?")))
+                    .toBuilder().thinking(Map.of("type", "enabled")).build();
+            return toVlmResult(zhipuaiApi.chatCompletion(request), "Zhipuai file reply");
+        } catch (Exception e) {
+            log.error("Error in testZhipuaiMultiModelFile", e);
+            return ResponseEntity.ok(JsonResult.error(e.getMessage()));
         }
     }
 
+    /** 构造 VLM 多模态请求：单条用户消息（内容块列表），非流式。 */
+    private static ZhipuaiChatCompletionRequest vlmRequest(List<ZhipuaiContentPart> parts) {
+        return ZhipuaiChatCompletionRequest.builder()
+                .model(VLM_MODEL)
+                .messages(List.of(ZhipuaiChatMessage.user(parts)))
+                .stream(false)
+                .build();
+    }
+
+    /** 统一处理 VLM 响应：成功返回 message 对象，失败返回 error。 */
+    private static ResponseEntity<JsonResult<?>> toVlmResult(ZhipuaiChatCompletion response, String logPrefix) {
+        if (response != null && !response.isError()) {
+            Object reply = response.choices() != null && !response.choices().isEmpty()
+                    ? response.choices().get(0).message() : null;
+            log.info("{}: {}", logPrefix, reply);
+            return ResponseEntity.ok(JsonResult.success(reply));
+        }
+        String error = response != null && response.isError() ? response.error().describe() : "Empty response";
+        log.error("Zhipuai VLM call failed: {}", error);
+        return ResponseEntity.ok(JsonResult.error(error));
+    }
 
     /**
      * 在 Bean 销毁时关闭线程池

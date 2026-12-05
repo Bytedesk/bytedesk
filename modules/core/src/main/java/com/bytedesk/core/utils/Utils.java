@@ -15,7 +15,7 @@ package com.bytedesk.core.utils;
 
 import java.util.Iterator;
 import java.util.List;
-import java.util.Random;
+import java.security.SecureRandom;
 import java.util.UUID;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
@@ -27,6 +27,8 @@ import lombok.experimental.UtilityClass;
 
 @UtilityClass
 public class Utils {
+
+    private static final SecureRandom CODE_RANDOM = new SecureRandom();
 
     // /**
     //  * ID 生成器
@@ -92,10 +94,7 @@ public class Utils {
      * @return
      */
     public static String getRandomCode() {
-        int min = 100001;
-        int max = 999998;
-        int code = new Random().nextInt(max) % (max - min + 1) + min;
-        return String.valueOf(code);
+        return Integer.toString(CODE_RANDOM.nextInt(900000) + 100000);
     }
 
     public static String convertListToString(List<String> list) {

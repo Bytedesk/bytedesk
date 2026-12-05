@@ -52,6 +52,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import com.bytedesk.core.constant.I18Consts;
+import com.bytedesk.core.push.PushCodeVerificationException;
 import com.bytedesk.core.upload.UploadSecurityConfig;
 import com.bytedesk.core.upload.storage.UploadStorageException;
 import com.bytedesk.core.utils.ApplicationContextHolder;
@@ -65,6 +66,15 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(PushCodeVerificationException.class)
+    public ResponseEntity<?> handlePushCodeVerificationException(PushCodeVerificationException e) {
+        HttpStatus status = e.isLocked() ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.SERVICE_UNAVAILABLE;
+        String message = e.isLocked()
+                ? I18Consts.withArgs(I18Consts.I18N_AUTH_ACCOUNT_LOCKED_RETRY_AFTER, "15m")
+                : I18Consts.I18N_EXTERNAL_SERVICE_TEMPORARILY_UNAVAILABLE;
+        return ResponseEntity.status(status).body(JsonResult.error(message, status.value(), false));
+    }
 
     /**
      * 请求体不可读（常见于 JSON 不合法、被截断、Content-Type 与实际不符、或空 body 但声明了 JSON）

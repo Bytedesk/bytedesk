@@ -40,6 +40,8 @@ import com.bytedesk.ai.provider.aliyun.dashscope.embedding.DashScopeEmbeddingMod
 import com.bytedesk.ai.provider.aliyun.dashscope.embedding.DashScopeEmbeddingOptions;
 import com.bytedesk.ai.provider.openai.OpenAiCompatibleModelFactory;
 import com.bytedesk.ai.provider.zhipuai.ZhipuaiUrlUtils;
+import com.bytedesk.ai.provider.zhipuai.ZhipuaiHttpClientFactory;
+import com.bytedesk.ai.provider.zhipuai.embedding.ZhipuaiEmbeddingApi;
 import com.bytedesk.ai.provider.zhipuai.embedding.ZhipuaiEmbeddingModel;
 import com.bytedesk.core.base.BaseRestServiceWithExport;
 import com.bytedesk.core.constant.BytedeskConsts;
@@ -73,6 +75,8 @@ public class EmbeddingSettingsRestService extends BaseRestServiceWithExport<Embe
     private final UidUtils uidUtils;
 
     private final Environment environment;
+
+    private final ZhipuaiHttpClientFactory zhipuaiHttpClientFactory;
 
     private final EmbeddingSettingsReindexService embeddingSettingsReindexService;
 
@@ -343,12 +347,12 @@ public class EmbeddingSettingsRestService extends BaseRestServiceWithExport<Embe
     }
 
     private EmbeddingModel buildZhipuaiEmbeddingModel(EmbeddingSettingsEntity settings) {
-        // z-ai-sdk 内部基于 Retrofit：baseUrl 必须以 "/" 结尾且包含 "/v4/" 版本段，
-        // 否则抛 "baseUrl must end in /" 或请求 404，这里统一规范化（自动补齐 /v4/）
+        // baseUrl 统一规范化（自动补齐 /paas/v4/ 与结尾 "/"），直连 HTTP 调 /embeddings
         String normalizedBaseUrl = ZhipuaiUrlUtils.normalizeBaseUrl(
                 resolveBaseUrl(settings, ZhipuaiUrlUtils.DEFAULT_ZHIPUAI_BASE_URL));
         return new ZhipuaiEmbeddingModel(
-            new ai.z.openapi.ZhipuAiClient.Builder(normalizedBaseUrl, resolveApiKey(settings)).build(),
+            ZhipuaiEmbeddingApi.builder().baseUrl(normalizedBaseUrl).apiKey(resolveApiKey(settings))
+                .restClientBuilder(zhipuaiHttpClientFactory.builder(normalizedBaseUrl)).build(),
             resolveModel(settings, "embedding-2"),
             settings.getDimensions());
     }

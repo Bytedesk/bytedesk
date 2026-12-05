@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 快速切换数据库容器：只替换 DB 容器，其余中间件（redis/es/freeswitch/...）保持运行不动。
-# 用法：./switch-db.sh <mysql|postgresql|pg|oracle|kingbase|kingbase9>
+# 用法：./switch-db.sh <postgresql|pg|mysql|oracle|kingbase|kingbase9>
 # 说明：
 #   - 数据卷独立，切换后各库数据仍然保留；
 #   - 首次切换某库会拉镜像/初始化，之后切换只需几秒；
@@ -20,8 +20,8 @@ usage() {
 
 DB="${1:-}"
 case "${DB}" in
-  mysql)                 container="mysql-bytedesk";       file="compose-mysql.yaml" ;;
   postgresql|pg)         container="postgresql-bytedesk";  file="compose-postgresql.yaml" ;;
+  mysql)                 container="mysql-bytedesk";       file="compose-mysql.yaml" ;;
   oracle)                container="oracle-bytedesk";      file="compose-oracle.yaml" ;;
   kingbase|kingbase9)    container="kingbase9-bytedesk";   file="compose-kingbase.yaml" ;;
   -h|--help|help) usage ;;
@@ -29,7 +29,7 @@ case "${DB}" in
 esac
 
 # 1) 停止其它数据库容器（目标库之外的库），保留其余中间件
-for other in mysql-bytedesk postgresql-bytedesk oracle-bytedesk kingbase9-bytedesk; do
+for other in postgresql-bytedesk mysql-bytedesk oracle-bytedesk kingbase9-bytedesk; do
   if [[ "${other}" == "${container}" ]]; then
     continue
   fi

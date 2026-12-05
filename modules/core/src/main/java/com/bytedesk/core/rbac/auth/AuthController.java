@@ -27,12 +27,17 @@ import com.bytedesk.core.exception.OrgMaxMembersExceededException;
 import com.bytedesk.core.exception.MemberForceLogoutException;
 import com.bytedesk.core.kaptcha.KaptchaRedisService;
 import com.bytedesk.core.push.PushService;
+import com.bytedesk.core.push.PushCodeVerificationException;
 import com.bytedesk.core.push.service.PushSendResult;
 import com.bytedesk.core.rbac.user.UserEntity;
 import com.bytedesk.core.rbac.user.UserRequest;
 import com.bytedesk.core.rbac.user.UserResponse;
 import com.bytedesk.core.rbac.user.UserService;
 import com.bytedesk.core.config.properties.BytedeskProperties;
+import com.bytedesk.core.login_log.LoginLogFailReasons;
+import com.bytedesk.core.login_log.LoginLogIdentifierTypeEnum;
+import com.bytedesk.core.login_log.LoginLogService;
+import com.bytedesk.core.login_log.LoginMethodEnum;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -69,6 +74,8 @@ public class AuthController {
 
     private final BytedeskProperties bytedeskProperties;
 
+    private final LoginLogService loginLogService;
+
     @ActionAnnotation(title = I18Consts.I18N_AUTH, action = I18Consts.I18N_ACTION_REGISTER, description = "Register new user", type = ActionTypeEnum.REGISTER)
     @Operation(summary = "Register", description = "Register a new user account")
     @PostMapping(value = "/register")
@@ -93,18 +100,25 @@ public class AuthController {
     @PostMapping("/login")
     @ActionAnnotation(title = I18Consts.I18N_AUTH, action = I18Consts.I18N_ACTION_LOGIN_USERNAME, description = "Login With Username & Password", type = ActionTypeEnum.LOGIN)
     public ResponseEntity<?> loginWithUsernamePassword(@RequestBody AuthRequest authRequest, HttpServletRequest request) {
-        // Avoid logging sensitive fields (password/passwordHash/passwordSalt)
+        // 避免记录敏感字段（password/passwordHash/passwordSalt）
         log.debug("login request: username={}, platform={}, channel={}, deviceUid={}",
             authRequest.getUsername(),
             authRequest.getPlatform(),
             authRequest.getChannel(),
             authRequest.getDeviceUid());
 
+        // 审计日志：记录所有登录尝试（成功/失败），绝不记录密码/密文/盐
+        LoginLogService.Recorder recorder = loginLogService.begin(LoginMethodEnum.USERNAME,
+                LoginLogIdentifierTypeEnum.USERNAME, authRequest.getUsername(), request)
+                .withChannel(authRequest.getChannel())
+                .withPlatform(authRequest.getPlatform());
+
         // 拦截空用户名：避免空值进入查询链路后在仓储层抛出 IllegalArgumentException 堆栈
         if (!StringUtils.hasText(authRequest.getUsername())) {
             log.warn("Login rejected: blank username, platform={}, channel={}",
                     authRequest.getPlatform(), authRequest.getChannel());
-            return ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_USERNAME_REQUIRED, -1, false));
+            return recorder.failure(LoginLogFailReasons.USERNAME_REQUIRED,
+                        () -> ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_USERNAME_REQUIRED, -1, false)));
         }
 
         // 性能测试模式：参考 IpAccessInterceptor，开启 disableIpFilter 后仅保留最基本登录验证流程
@@ -114,15 +128,17 @@ public class AuthController {
         if (!performanceTestingEnabled) {
             if (!kaptchaRedisService.checkKaptcha(authRequest.getCaptchaUid(), authRequest.getCaptchaCode(),
                     authRequest.getChannel())) {
-                return ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_CAPTCHA_ERROR, -1, false));
+                return recorder.failure(LoginLogFailReasons.CAPTCHA_ERROR,
+                            () -> ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_CAPTCHA_ERROR, -1, false)));
             }
         }
 
         // validate two-factor code if enabled 双重验证
         if (!performanceTestingEnabled && authRequest.getTwoFactorEnabled() != null && authRequest.getTwoFactorEnabled()) {
             log.debug("Two-factor authentication is enabled for user: {}", authRequest.getUsername());
-            if (!pushService.validateCode(authRequest.getMobile(), authRequest.getCountry(), authRequest.getCode(), request)) {
-                return ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_CAPTCHA_VALIDATE_FAILED, -2, false));
+            if (!validateLoginCode(authRequest, true, request, recorder)) {
+                return recorder.failure(LoginLogFailReasons.CAPTCHA_VALIDATE_FAILED,
+                            () -> ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_CAPTCHA_VALIDATE_FAILED, -2, false)));
             }
             // 验证用户名和手机号是否为同一个用户
             if (StringUtils.hasText(authRequest.getUsername()) && StringUtils.hasText(authRequest.getMobile())) {
@@ -132,7 +148,8 @@ public class AuthController {
                     authRequest.getCountry(),
                         authRequest.getPlatform());
                 if (!userMatch) {
-                    return ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_USERNAME_MOBILE_MISMATCH, -3, false));
+                        return recorder.failure(LoginLogFailReasons.USERNAME_MOBILE_MISMATCH,
+                                () -> ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_USERNAME_MOBILE_MISMATCH, -3, false)));
                 }
             }
         }
@@ -144,7 +161,7 @@ public class AuthController {
                         .performPreLoginChecks(authRequest.getUsername());
                 if (preLoginCheckResponse != null) {
                     // 账号已锁定或达到最大失败次数，直接拒绝登录，不进入密码验证
-                    return preLoginCheckResponse;
+                        return recorder.failure(LoginLogFailReasons.ACCOUNT_LOCKED, preLoginCheckResponse);
                 }
             }
 
@@ -155,7 +172,8 @@ public class AuthController {
                 log.debug("Using plain password authentication");
                 authentication = authService.authenticateWithPlainPassword(authRequest);
                 if (authentication == null) {
-                    return authLoginRetryHelper.handleLoginFailure(authRequest.getUsername(), I18Consts.I18N_USERNAME_OR_PASSWORD_INCORRECT);
+                        return recorder.failure(LoginLogFailReasons.USERNAME_OR_PASSWORD_INCORRECT,
+                                authLoginRetryHelper.handleLoginFailure(authRequest.getUsername(), I18Consts.I18N_USERNAME_OR_PASSWORD_INCORRECT));
                 }
             } else if (StringUtils.hasText(authRequest.getPasswordHash())
                     && StringUtils.hasText(authRequest.getPasswordSalt())) {
@@ -163,10 +181,12 @@ public class AuthController {
                 log.debug("Using password hash authentication with AES decryption for user: {}", authRequest.getUsername());
                 authentication = authService.authenticateWithPasswordHash(authRequest);
                 if (authentication == null) {
-                    return authLoginRetryHelper.handleLoginFailure(authRequest.getUsername(), I18Consts.I18N_USERNAME_OR_PASSWORD_INCORRECT);
+                        return recorder.failure(LoginLogFailReasons.USERNAME_OR_PASSWORD_INCORRECT,
+                                authLoginRetryHelper.handleLoginFailure(authRequest.getUsername(), I18Consts.I18N_USERNAME_OR_PASSWORD_INCORRECT));
                 }
             } else {
-                return ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_PASSWORD_REQUIRED, -1, false));
+                return recorder.failure(LoginLogFailReasons.PASSWORD_REQUIRED,
+                            () -> ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_PASSWORD_REQUIRED, -1, false)));
             }
          
             // 登录成功，重置失败次数（性能测试模式跳过）
@@ -176,21 +196,26 @@ public class AuthController {
             
             // 格式化并返回成功响应
             AuthResponse authResponse = authService.formatResponse(authRequest, authentication);
+            // 审计：登录成功（formatResponse 可能因超员/禁用抛异常，故在其之后记录）
+            recorder.success(authService.getUser());
             return ResponseEntity.ok(JsonResult.success(authResponse));
 
             } catch (OrgMaxMembersExceededException e) {
                 log.info("Login blocked by org maxMembers: orgUid={}, maxMembers={}, currentDistinctUsers={}", e.getOrgUid(), e.getMaxMembers(), e.getCurrentDistinctUsers());
-                return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(JsonResult.error(e.getMessage(), HttpStatus.FORBIDDEN.value(), false));
+                return recorder.failure(LoginLogFailReasons.ORG_MAX_MEMBERS_EXCEEDED,
+                            () -> ResponseEntity.status(HttpStatus.FORBIDDEN)
+                                .body(JsonResult.error(e.getMessage(), HttpStatus.FORBIDDEN.value(), false)));
             } catch (MemberForceLogoutException e) {
                 log.info("Login blocked by member forceLogout: userUid={}, orgUid={}", e.getUserUid(), e.getOrgUid());
                 // HTTP 200 + code 403：与登录错误约定一致，前端登录页内联展示并翻译 i18n key
-                return ResponseEntity.ok().body(JsonResult.error(e.getMessage(), HttpStatus.FORBIDDEN.value(), false));
+                return recorder.failure(LoginLogFailReasons.MEMBER_FORCE_LOGOUT,
+                            () -> ResponseEntity.ok().body(JsonResult.error(e.getMessage(), HttpStatus.FORBIDDEN.value(), false)));
             } catch (IllegalArgumentException e) {
                 // 参数校验类错误（如空用户名/平台触发的仓储层非空校验）：仅记录简要信息，不打印异常堆栈
                 log.warn("Authentication rejected: invalid request parameter: username={}, platform={}, channel={}, reason={}",
                         authRequest.getUsername(), authRequest.getPlatform(), authRequest.getChannel(), e.getMessage());
-                return ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_USERNAME_OR_PASSWORD_INCORRECT, -1, false));
+                return recorder.failure(LoginLogFailReasons.USERNAME_OR_PASSWORD_INCORRECT,
+                            () -> ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_USERNAME_OR_PASSWORD_INCORRECT, -1, false)));
             } catch (Exception e) {
             // Always log stacktrace for troubleshooting; do not include raw credential fields
             log.error("Authentication failed: username={}, platform={}, channel={}",
@@ -213,13 +238,16 @@ public class AuthController {
             if (looksLikeDecryptError) {
                 log.warn("Password decrypt failed: username={}, platform={}, channel={} (passwordHash present)",
                         authRequest.getUsername(), authRequest.getPlatform(), authRequest.getChannel());
-                return ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_PASSWORD_DECRYPT_FAILED, -1, false));
+                return recorder.failure(LoginLogFailReasons.PASSWORD_DECRYPT_FAILED,
+                            () -> ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_PASSWORD_DECRYPT_FAILED, -1, false)));
             }
             // 性能测试模式下，避免额外的失败次数写入/锁定逻辑
             if (performanceTestingEnabled) {
-                return ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_USERNAME_OR_PASSWORD_INCORRECT, -1, false));
+                return recorder.failure(LoginLogFailReasons.UNKNOWN,
+                            () -> ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_USERNAME_OR_PASSWORD_INCORRECT, -1, false)));
             }
-            return authLoginRetryHelper.handleLoginFailure(authRequest.getUsername(), I18Consts.I18N_USERNAME_OR_PASSWORD_INCORRECT);
+            return recorder.failure(LoginLogFailReasons.USERNAME_OR_PASSWORD_INCORRECT,
+                        authLoginRetryHelper.handleLoginFailure(authRequest.getUsername(), I18Consts.I18N_USERNAME_OR_PASSWORD_INCORRECT));
         }
     }
 
@@ -250,21 +278,30 @@ public class AuthController {
     public ResponseEntity<?> loginWithMobileCode(@RequestBody AuthRequest authRequest, HttpServletRequest request) {
         log.debug("login mobile {}", authRequest.toString());
 
+        String mobileIdentifier = CountryCodeUtils.buildMobileUsername(authRequest.getCountry(), authRequest.getMobile());
+        LoginLogService.Recorder recorder = loginLogService.begin(LoginMethodEnum.MOBILE,
+                LoginLogIdentifierTypeEnum.MOBILE, mobileIdentifier, request)
+                .withChannel(authRequest.getChannel())
+                .withPlatform(authRequest.getPlatform());
+
         if (!kaptchaRedisService.checkKaptcha(authRequest.getCaptchaUid(), authRequest.getCaptchaCode(),
                 authRequest.getChannel())) {
-            return ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_CAPTCHA_ERROR, -1, false));
+            return recorder.failure(LoginLogFailReasons.CAPTCHA_ERROR,
+                    () -> ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_CAPTCHA_ERROR, -1, false)));
         }
 
         // validate mobile & code
-        if (!pushService.validateCode(authRequest.getMobile(), authRequest.getCountry(), authRequest.getCode(), request)) {
-            return ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_CAPTCHA_VALIDATE_FAILED, -2, false));
+        if (!validateLoginCode(authRequest, true, request, recorder)) {
+            return recorder.failure(LoginLogFailReasons.CAPTCHA_VALIDATE_FAILED,
+                    () -> ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_CAPTCHA_VALIDATE_FAILED, -2, false)));
         }
 
         // if mobile already exists, if none, then register
         // 手机号是否已经注册，如果没有，则自动注册
         if (!userService.existsByMobileAndPlatform(authRequest.getMobile(), authRequest.getCountry(), authRequest.getPlatform())) {
             if (!Boolean.TRUE.equals(bytedeskProperties.getCustom().getAutoRegisterOnLogin())) {
-                return ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_USER_NOT_REGISTERED, -3, false));
+                return recorder.failure(LoginLogFailReasons.USER_NOT_REGISTERED,
+                        () -> ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_USER_NOT_REGISTERED, -3, false)));
             }
             UserRequest userRequest = new UserRequest();
             userRequest.setUsername(CountryCodeUtils.buildMobileUsername(authRequest.getCountry(), authRequest.getMobile()));
@@ -299,15 +336,18 @@ public class AuthController {
         //
         try {
             AuthResponse authResponse = authService.formatResponse(authRequest, authentication);
+            recorder.success(authService.getUser());
             return ResponseEntity.ok(JsonResult.success(authResponse));
         } catch (OrgMaxMembersExceededException e) {
             log.info("Login blocked by org maxMembers: orgUid={}, maxMembers={}, currentDistinctUsers={}", e.getOrgUid(), e.getMaxMembers(), e.getCurrentDistinctUsers());
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(JsonResult.error(e.getMessage(), HttpStatus.FORBIDDEN.value(), false));
+            return recorder.failure(LoginLogFailReasons.ORG_MAX_MEMBERS_EXCEEDED,
+                    () -> ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(JsonResult.error(e.getMessage(), HttpStatus.FORBIDDEN.value(), false)));
         } catch (MemberForceLogoutException e) {
             log.info("Login blocked by member forceLogout: userUid={}, orgUid={}", e.getUserUid(), e.getOrgUid());
             // HTTP 200 + code 403：与登录错误约定一致，前端登录页内联展示并翻译 i18n key
-            return ResponseEntity.ok().body(JsonResult.error(e.getMessage(), HttpStatus.FORBIDDEN.value(), false));
+            return recorder.failure(LoginLogFailReasons.MEMBER_FORCE_LOGOUT,
+                    () -> ResponseEntity.ok().body(JsonResult.error(e.getMessage(), HttpStatus.FORBIDDEN.value(), false)));
         }
     }
 
@@ -336,16 +376,23 @@ public class AuthController {
     public ResponseEntity<?> loginWithEmailCode(@RequestBody AuthRequest authRequest, HttpServletRequest request) {
         log.debug("login email {}", authRequest.toString());
 
+        LoginLogService.Recorder recorder = loginLogService.begin(LoginMethodEnum.EMAIL,
+                LoginLogIdentifierTypeEnum.EMAIL, authRequest.getEmail(), request)
+                .withChannel(authRequest.getChannel())
+                .withPlatform(authRequest.getPlatform());
+
         // validate email & code
-        if (!pushService.validateCode(authRequest.getEmail(), authRequest.getCode(), request)) {
-            return ResponseEntity.ok(JsonResult.error(I18Consts.I18N_AUTH_CAPTCHA_VALIDATE_FAILED, -1, false));
+        if (!validateLoginCode(authRequest, false, request, recorder)) {
+            return recorder.failure(LoginLogFailReasons.CAPTCHA_VALIDATE_FAILED,
+                    () -> ResponseEntity.ok(JsonResult.error(I18Consts.I18N_AUTH_CAPTCHA_VALIDATE_FAILED, -1, false)));
         }
 
         // 邮箱是否已经注册，如果没有，则自动注册
         if (!userService.existsByEmailAndPlatform(authRequest.getEmail(),
                 authRequest.getPlatform())) {
             if (!Boolean.TRUE.equals(bytedeskProperties.getCustom().getAutoRegisterOnLogin())) {
-                return ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_USER_NOT_REGISTERED, -2, false));
+                return recorder.failure(LoginLogFailReasons.USER_NOT_REGISTERED,
+                        () -> ResponseEntity.ok(JsonResult.error(I18Consts.I18N_AUTH_USER_NOT_REGISTERED, -2, false)));
             }
             UserRequest userRequest = new UserRequest();
             userRequest.setUsername(authRequest.getEmail());
@@ -377,15 +424,31 @@ public class AuthController {
         //
         try {
             AuthResponse authResponse = authService.formatResponse(authRequest, authentication);
+            recorder.success(authService.getUser());
             return ResponseEntity.ok(JsonResult.success(authResponse));
         } catch (OrgMaxMembersExceededException e) {
             log.info("Login blocked by org maxMembers: orgUid={}, maxMembers={}, currentDistinctUsers={}", e.getOrgUid(), e.getMaxMembers(), e.getCurrentDistinctUsers());
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(JsonResult.error(e.getMessage(), HttpStatus.FORBIDDEN.value(), false));
+            return recorder.failure(LoginLogFailReasons.ORG_MAX_MEMBERS_EXCEEDED,
+                    () -> ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(JsonResult.error(e.getMessage(), HttpStatus.FORBIDDEN.value(), false)));
         } catch (MemberForceLogoutException e) {
             log.info("Login blocked by member forceLogout: userUid={}, orgUid={}", e.getUserUid(), e.getOrgUid());
             // HTTP 200 + code 403：与登录错误约定一致，前端登录页内联展示并翻译 i18n key
-            return ResponseEntity.ok().body(JsonResult.error(e.getMessage(), HttpStatus.FORBIDDEN.value(), false));
+            return recorder.failure(LoginLogFailReasons.MEMBER_FORCE_LOGOUT,
+                    () -> ResponseEntity.ok().body(JsonResult.error(e.getMessage(), HttpStatus.FORBIDDEN.value(), false)));
+        }
+    }
+
+    private boolean validateLoginCode(AuthRequest authRequest, boolean mobile, HttpServletRequest request,
+            LoginLogService.Recorder recorder) {
+        try {
+            return mobile
+                    ? pushService.validateCode(authRequest.getMobile(), authRequest.getCountry(), authRequest.getCode(), request)
+                    : pushService.validateCode(authRequest.getEmail(), authRequest.getCode(), request);
+        } catch (PushCodeVerificationException e) {
+            recorder.failure(e.isLocked() ? LoginLogFailReasons.ACCOUNT_LOCKED
+                    : I18Consts.I18N_EXTERNAL_SERVICE_TEMPORARILY_UNAVAILABLE);
+            throw e;
         }
     }
 
@@ -393,11 +456,24 @@ public class AuthController {
     @PostMapping("/login/accessToken")
     @ActionAnnotation(title = I18Consts.I18N_AUTH, action = I18Consts.I18N_ACTION_LOGIN_ACCESS_TOKEN, description = "Login With Access Token", type = ActionTypeEnum.LOGIN)
     public ResponseEntity<?> loginWithAccessToken(@RequestBody AuthRequest authRequest, HttpServletRequest request) {
-        log.debug("validate accessToken {}", authRequest.getAccessToken());
+        log.debug("Validating access token");
+
+        // 审计：access token 本身不记录，仅记录令牌中的 subject（用户名）
+        String tokenSubject = null;
+        try {
+            tokenSubject = JwtUtils.getSubjectFromJwtToken(authRequest.getAccessToken());
+        } catch (Exception e) {
+            log.debug("Failed to extract subject from access token for audit");
+        }
+        LoginLogService.Recorder recorder = loginLogService.begin(LoginMethodEnum.ACCESS_TOKEN,
+                LoginLogIdentifierTypeEnum.USERNAME, tokenSubject, request)
+                .withChannel(authRequest.getChannel())
+                .withPlatform(authRequest.getPlatform());
 
         boolean isValid = tokenRestService.validateAccessToken(authRequest.getAccessToken());
         if (!isValid) {
-            return ResponseEntity.ok(JsonResult.error(I18Consts.I18N_AUTH_ACCESS_TOKEN_INVALID, -1, false));
+            return recorder.failure(LoginLogFailReasons.ACCESS_TOKEN_INVALID,
+                    () -> ResponseEntity.ok(JsonResult.error(I18Consts.I18N_AUTH_ACCESS_TOKEN_INVALID, -1, false)));
         }
 
         // Extract subject (username) from the access token
@@ -409,15 +485,18 @@ public class AuthController {
         // Format response similar to other login methods
         try {
             AuthResponse authResponse = authService.formatResponse(authRequest, authentication);
+            recorder.success(authService.getUser());
             return ResponseEntity.ok(JsonResult.success(authResponse));
         } catch (OrgMaxMembersExceededException e) {
             log.info("Login blocked by org maxMembers: orgUid={}, maxMembers={}, currentDistinctUsers={}", e.getOrgUid(), e.getMaxMembers(), e.getCurrentDistinctUsers());
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(JsonResult.error(e.getMessage(), HttpStatus.FORBIDDEN.value(), false));
+            return recorder.failure(LoginLogFailReasons.ORG_MAX_MEMBERS_EXCEEDED,
+                    () -> ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(JsonResult.error(e.getMessage(), HttpStatus.FORBIDDEN.value(), false)));
         } catch (MemberForceLogoutException e) {
             log.info("Login blocked by member forceLogout: userUid={}, orgUid={}", e.getUserUid(), e.getOrgUid());
             // HTTP 200 + code 403：与登录错误约定一致，前端登录页内联展示并翻译 i18n key
-            return ResponseEntity.ok().body(JsonResult.error(e.getMessage(), HttpStatus.FORBIDDEN.value(), false));
+            return recorder.failure(LoginLogFailReasons.MEMBER_FORCE_LOGOUT,
+                    () -> ResponseEntity.ok().body(JsonResult.error(e.getMessage(), HttpStatus.FORBIDDEN.value(), false)));
         }
     }
 

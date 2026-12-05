@@ -26,6 +26,12 @@
 
 	<dependencies>
 
+		<dependency>
+			<groupId>com.h2database</groupId>
+			<artifactId>h2</artifactId>
+			<scope>test</scope>
+		</dependency>
+
 		<!--
 		https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-starter-websocket -->
 		<dependency>
@@ -293,7 +299,14 @@
 			<version>5.1.1</version>
 		</dependency>
 
-		<!-- 对象存储 SDK（minio/aliyun-oss/cos_api）已迁至 enterprise/core，社区版仅本地磁盘存储 -->
+		<!-- S3 兼容对象存储（MinIO / RustFS / AWS S3），社区版可用；阿里云 OSS / 腾讯云 COS SDK 仍在 enterprise/core -->
+		<!-- https://github.com/minio/minio-java -->
+		<!-- https://mvnrepository.com/artifact/io.minio/minio -->
+		<dependency>
+			<groupId>io.minio</groupId>
+			<artifactId>minio</artifactId>
+			<version>8.6.0</version>
+		</dependency>
 
 		<dependency>
 			<groupId>com.squareup.okhttp3</groupId>

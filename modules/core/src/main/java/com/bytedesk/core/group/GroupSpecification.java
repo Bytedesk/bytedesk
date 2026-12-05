@@ -21,6 +21,7 @@ import org.springframework.util.StringUtils;
 
 import com.bytedesk.core.base.BaseSpecification;
 import com.bytedesk.core.group.enums.GroupStatusEnum;
+import com.bytedesk.core.group.enums.GroupTypeEnum;
 import com.bytedesk.core.group.enums.GroupVisibilityEnum;
 import com.bytedesk.core.rbac.auth.AuthService;
 
@@ -41,6 +42,11 @@ public class GroupSpecification extends BaseSpecification<GroupEntity, GroupRequ
             // 
             if (StringUtils.hasText(request.getName())) {
                 predicates.add(criteriaBuilder.like(root.get("name"), "%" + request.getName() + "%"));
+            }
+            // 按群类型过滤（GroupTypeEnum.name()），非法值由 fromValue 抛出 IllegalArgumentException
+            if (StringUtils.hasText(request.getType())) {
+                predicates.add(criteriaBuilder.equal(root.get("type"),
+                        GroupTypeEnum.fromValue(request.getType()).name()));
             }
             if (StringUtils.hasText(request.getSearchText())) {
                 String searchText = request.getSearchText();

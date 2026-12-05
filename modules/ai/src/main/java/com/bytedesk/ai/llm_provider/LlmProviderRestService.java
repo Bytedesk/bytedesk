@@ -25,6 +25,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.context.annotation.Description;
+import org.springframework.util.StringUtils;
 
 import com.bytedesk.ai.llm_provider.LlmProviderJsonLoader.ProviderJson;
 import com.bytedesk.core.base.BaseRestService;
@@ -32,6 +33,7 @@ import com.bytedesk.core.llm.LlmProviderConfigDefault;
 import com.bytedesk.core.constant.AvatarConsts;
 import com.bytedesk.core.enums.LevelEnum;
 import com.bytedesk.core.llm.LlmConfigUtils;
+import com.bytedesk.core.llm.LlmProviderConstants;
 import com.bytedesk.core.uid.UidUtils;
 
 import lombok.AllArgsConstructor;
@@ -106,6 +108,12 @@ public class LlmProviderRestService extends BaseRestService<LlmProviderEntity, L
         // 
         LlmProviderEntity entity = modelMapper.map(request, LlmProviderEntity.class);
         entity.setUid(uidUtils.getUid());
+        // apiStyle：null/缺省归一为 CHAT_COMPLETIONS
+        entity.setApiStyle(resolveApiStyle(request.getApiStyle(), entity.getType(), null));
+        // 持久化前对齐 type：ModelMapper 已将 BaseRequest.type 映射到 entity.type，此处仅保证非空
+        if (!StringUtils.hasText(entity.getType())) {
+            entity.setType(LlmProviderConstants.ZHIPUAI);
+        }
         //
         LlmProviderEntity savedProvider = save(entity);
         if (savedProvider == null) {
@@ -138,7 +146,11 @@ public class LlmProviderRestService extends BaseRestService<LlmProviderEntity, L
         Optional<LlmProviderEntity> optional = llmProviderRepository.findByUid(request.getUid());
         if (optional.isPresent()) {
             LlmProviderEntity entity = optional.get();
+            // ModelMapper skipNull=true：request 未提交 apiStyle 时保留数据库现值，不会被清空
+            String previousApiStyle = entity.getApiStyle();
             modelMapper.map(request, entity);
+            // request 未提交 apiStyle 时保留数据库现值（skipNull 映射不会清空）
+            entity.setApiStyle(resolveApiStyle(request.getApiStyle(), entity.getType(), previousApiStyle));
             // 
             // entity.setType(request.getType());
             // entity.setNickname(request.getNickname());
@@ -208,6 +220,36 @@ public class LlmProviderRestService extends BaseRestService<LlmProviderEntity, L
     @Override
     public void delete(LlmProviderRequest entity) {
         deleteByUid(entity.getUid());
+    }
+
+    /**
+     * 归一 apiStyle。
+     *
+     * <ul>
+     * <li>request 未提交（null/blank）：create 时归一为 {@code CHAT_COMPLETIONS}；update 时沿用
+     * {@code previousApiStyle}（旧客户端不应隐式关闭 Responses），previous 也为空时回落默认。</li>
+     * <li>提交值必须是合法枚举名（大小写不敏感），否则抛出 {@link IllegalArgumentException}。</li>
+     * <li>{@code RESPONSES} 对所有 provider 类型开放：是否真正支持由端点决定（admin 端有明确提示），
+     * 不在持久层按类型拦截。各 provider service 在 {@code apiStyle=RESPONSES} 时分流到 Responses 链路，
+     * 未实现 Responses 分流的 service 会明确拒绝，而不是静默改发 Chat Completions。</li>
+     * </ul>
+     *
+     * @param requested       request 中的原始 apiStyle，可为 null
+     * @param providerType    归一后的 provider type（当前仅用于日志/可读性，不再参与校验）
+     * @param previousApiStyle update 前数据库中的 apiStyle；create 传 null
+     * @return 归一后的 apiStyle 枚举名
+     * @throws IllegalArgumentException 枚举非法
+     */
+    static String resolveApiStyle(String requested, String providerType, String previousApiStyle) {
+        LlmProviderApiStyleEnum style;
+        if (!StringUtils.hasText(requested)) {
+            style = StringUtils.hasText(previousApiStyle)
+                    ? LlmProviderApiStyleEnum.of(previousApiStyle)
+                    : LlmProviderApiStyleEnum.CHAT_COMPLETIONS;
+        } else {
+            style = LlmProviderApiStyleEnum.of(requested);
+        }
+        return style.name();
     }
 
     @Override

@@ -15,12 +15,15 @@ package com.bytedesk.ai.provider.zhipuai;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.openai.responses.OpenAiResponsesChatOptions;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
@@ -29,6 +32,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.bytedesk.ai.llm_provider.LlmProviderEntity;
 import com.bytedesk.ai.llm_provider.LlmProviderRestService;
+import com.bytedesk.ai.provider.openai.OpenAiResponsesModelFactory;
+import com.bytedesk.ai.provider.openai.ResponsesApiStyleSupport;
 import com.bytedesk.ai.provider.zhipuai.chat.ZhipuaiChatModel;
 import com.bytedesk.ai.provider.zhipuai.chat.ZhipuaiChatOptions;
 import com.bytedesk.ai.provider.zhipuai.chat.ZhipuaiContentParser;
@@ -41,13 +46,13 @@ import com.bytedesk.core.llm.LlmProviderConstants;
 import com.bytedesk.core.constant.I18Consts;
 import com.bytedesk.core.message.MessageProtobuf;
 
-import ai.z.openapi.ZhipuAiClient;
-import ai.z.openapi.service.model.ChatCompletionCreateParams;
-import ai.z.openapi.service.model.ChatCompletionResponse;
-import ai.z.openapi.service.model.ChatMessage;
-import ai.z.openapi.service.model.ChatMessageRole;
-import ai.z.openapi.service.model.ChatThinking;
-import ai.z.openapi.service.model.MessageContent;
+import com.bytedesk.ai.provider.zhipuai.chat.ZhipuaiApi;
+import com.bytedesk.ai.provider.zhipuai.chat.ZhipuaiChatCompletion;
+import com.bytedesk.ai.provider.zhipuai.chat.ZhipuaiChatCompletionRequest;
+import com.bytedesk.ai.provider.zhipuai.chat.ZhipuaiChatMessage;
+import com.bytedesk.ai.provider.zhipuai.chat.ZhipuaiChatMessage.ZhipuaiContentPart;
+
+import java.util.Map;
 
 import io.micrometer.observation.ObservationRegistry;
 import lombok.extern.slf4j.Slf4j;
@@ -59,23 +64,32 @@ import com.bytedesk.core.message.enums.MessageTypeEnum;
 public class ZhipuaiService extends BaseSpringAIService {
 
     public ZhipuaiService(
-            @Qualifier("zhipuAiClient") ObjectProvider<ZhipuAiClient> defaultClientProvider,
+            @Qualifier("zhipuaiApi") ObjectProvider<ZhipuaiApi> defaultClientProvider,
             @Qualifier("bytedeskZhipuaiChatModel") ObjectProvider<ZhipuaiChatModel> defaultChatModelProvider,
             ObjectProvider<ObservationRegistry> observationRegistryProvider,
             LlmProviderRestService llmProviderRestService,
-            TokenUsageHelper tokenUsageHelper) {
+            TokenUsageHelper tokenUsageHelper,
+            ZhipuaiHttpClientFactory httpClientFactory,
+            OpenAiResponsesModelFactory responsesModelFactory) {
         this.llmProviderRestService = llmProviderRestService;
         this.tokenUsageHelper = tokenUsageHelper;
         this.defaultClient = defaultClientProvider.getIfAvailable();
         this.defaultChatModel = defaultChatModelProvider.getIfAvailable();
         this.observationRegistryProvider = observationRegistryProvider;
+        this.httpClientFactory = httpClientFactory;
+        this.responsesModelFactory = responsesModelFactory;
     }
 
     private final LlmProviderRestService llmProviderRestService;
 
-    private final ZhipuAiClient defaultClient;
+    /** Responses 链路：供应商 {@code apiStyle=RESPONSES} 时复用 OpenAI Responses SDK client 工厂。 */
+    private final OpenAiResponsesModelFactory responsesModelFactory;
+
+    private final ZhipuaiApi defaultClient;
 
     private final TokenUsageHelper tokenUsageHelper;
+
+    private final ZhipuaiHttpClientFactory httpClientFactory;
 
     /** 全局回退 ChatModel Bean（ZhipuaiConfig#bytedeskZhipuaiChatModel），动态创建失败时回退。 */
     private final ZhipuaiChatModel defaultChatModel;
@@ -84,9 +98,9 @@ public class ZhipuaiService extends BaseSpringAIService {
     private final ObjectProvider<ObservationRegistry> observationRegistryProvider;
 
     private static final String DEFAULT_MULTI_MODEL = "glm-4.1v-thinking-flash";
-    // zai-sdk 思维模式常量（多模态同步直调路径使用）
-    private static final String ZAI_THINKING_ENABLED = "enabled";
-    private static final String ZAI_THINKING_DISABLED = "disabled";
+    // 思维模式常量（多模态同步直调路径使用）
+    private static final String THINKING_ENABLED = "enabled";
+    private static final String THINKING_DISABLED = "disabled";
 
     private String getModel(RobotProtobuf robot) {
         try {
@@ -100,32 +114,36 @@ public class ZhipuaiService extends BaseSpringAIService {
     }
 
     /**
-     * 根据机器人配置动态创建 ZhipuAiClient，优先使用 provider apiKey，失败则回退默认 Bean。
+     * 根据机器人配置动态创建 {@link ZhipuaiApi}：优先使用 provider 的 baseUrl / apiKey，失败则回退默认 Bean。
+     * 与 {@code SpringAIDeepseekService#createDeepseekChatModel} 动态构建 {@code DeepSeekApi} 同模式。
      */
-    private ZhipuAiClient createDynamicClient(RobotLlm llm) {
+    private ZhipuaiApi createDynamicClient(RobotLlm llm) {
         try {
             if (llm == null || llm.getTextProviderUid() == null) {
-                log.warn("RobotLlm or textProviderUid is null, using default ZhipuAiClient");
                 return defaultClient;
             }
             var opt = llmProviderRestService.findByUid(llm.getTextProviderUid());
             if (opt.isEmpty()) {
-                log.warn("LlmProvider with uid {} not found, using default ZhipuAiClient", llm.getTextProviderUid());
+                log.warn("LlmProvider with uid {} not found, using default ZhipuaiApi", llm.getTextProviderUid());
                 return defaultClient;
             }
             LlmProviderEntity provider = opt.get();
             String apiKey = provider.getApiKey();
             if (apiKey == null || apiKey.trim().isEmpty()) {
-                log.warn("API key is not configured for provider {}, using default ZhipuAiClient", provider.getUid());
+                log.warn("API key is not configured for provider {}, using default ZhipuaiApi", provider.getUid());
                 return defaultClient;
             }
-            log.info("Creating dynamic ZhipuAiClient with provider: {} ({})", provider.getType(), provider.getUid());
-            return ZhipuAiClient.builder().apiKey(apiKey).build();
+            log.info("Creating dynamic ZhipuaiApi with provider: {} ({})", provider.getType(), provider.getUid());
+            String baseUrl = StringUtils.hasText(provider.getBaseUrl()) ? provider.getBaseUrl()
+                    : ZhipuaiUrlUtils.DEFAULT_ZHIPUAI_BASE_URL;
+            return ZhipuaiApi.builder()
+                    .baseUrl(baseUrl)
+                    .apiKey(apiKey)
+                    .restClientBuilder(httpClientFactory.builder(baseUrl))
+                    .cancelRequest(httpClientFactory::cancel)
+                    .build();
         } catch (Exception e) {
-            log.error("Failed to create dynamic ZhipuAiClient, using default", e);
-            return defaultClient;
-        } catch (LinkageError e) {
-            log.error("Failed to create dynamic ZhipuAiClient due to SDK/runtime incompatibility, using default", e);
+            log.error("Failed to create dynamic ZhipuaiApi, using default", e);
             return defaultClient;
         }
     }
@@ -165,9 +183,9 @@ public class ZhipuaiService extends BaseSpringAIService {
      * 根据机器人配置动态创建 ZhipuaiChatModel（对齐 DashscopeService.createDashscopeChatModel 模式）。
      * provider 缺失 / apiKey 缺失 / options 构建失败时回退 bytedeskZhipuaiChatModel Bean（全局配置）。
      */
-    private ChatModel createZhipuaiChatModel(RobotLlm llm) {
-        return createZhipuaiChatModel(llm, null, null);
-    }
+    // private ChatModel createZhipuaiChatModel(RobotLlm llm) {
+    //     return createZhipuaiChatModel(llm, null, null);
+    // }
 
     /** 带访客身份的动态 ChatModel 构建：options 内 toolContext 携带 visitorUid。 */
     private ChatModel createZhipuaiChatModel(RobotLlm llm, RobotProtobuf robot,
@@ -194,16 +212,76 @@ public class ZhipuaiService extends BaseSpringAIService {
                 return defaultChatModel;
             }
             log.info("Creating dynamic ZhipuaiChatModel with provider: {} ({})", provider.getType(), provider.getUid());
-            ZhipuAiClient client = ZhipuAiClient.builder().apiKey(apiKey).build();
+            String baseUrl = StringUtils.hasText(provider.getBaseUrl()) ? provider.getBaseUrl()
+                    : ZhipuaiUrlUtils.DEFAULT_ZHIPUAI_BASE_URL;
+            ZhipuaiApi api = ZhipuaiApi.builder()
+                    .baseUrl(baseUrl)
+                    .apiKey(apiKey)
+                    .restClientBuilder(httpClientFactory.builder(baseUrl))
+                    .cancelRequest(httpClientFactory::cancel)
+                    .build();
             ObservationRegistry observationRegistry = observationRegistryProvider.getIfAvailable();
             if (observationRegistry != null) {
-                return new ZhipuaiChatModel(client, options, observationRegistry);
+                return new ZhipuaiChatModel(api, options, observationRegistry);
             }
-            return new ZhipuaiChatModel(client, options);
+            return new ZhipuaiChatModel(api, options);
         } catch (Exception e) {
             log.error("Failed to create dynamic ZhipuaiChatModel for provider {}, using default", provider.getUid(), e);
             return defaultChatModel;
         }
+    }
+
+    /**
+     * 请求级 ChatModel + ChatOptions 对：二者必须来自同一 API 风格（Responses / Chat Completions），
+     * 保证模型与 Prompt options 类型匹配。
+     */
+    record ZhipuaiRequest(ChatModel model, ChatOptions options) {
+    }
+
+    /**
+     * 构造请求级 ChatModel + ChatOptions（按 apiStyle 成对分流）。
+     *
+     * <p>Responses：智谱 Response API 以 OpenAI 兼容形式实现，基址为 {@code https://open.bigmodel.cn/api/v1}
+     * （与对话补全的 {@code /api/paas/v4} 不同），baseUrl 归一化见
+     * {@link ResponsesApiStyleSupport#resolveResponsesBaseUrl}；API Key 为空时<b>不回退</b>默认模型。
+     * provider 缺失时无法得知其协议，保持既有回退语义。</p>
+     *
+     * @throws IllegalStateException apiStyle=RESPONSES 但 API Key 为空，或库内 apiStyle 非法
+     */
+    private ZhipuaiRequest createZhipuaiRequest(RobotLlm llm, RobotProtobuf robot,
+            MessageProtobuf messageProtobufQuery) {
+        Optional<LlmProviderEntity> llmProviderOptional = llm != null && StringUtils.hasText(llm.getTextProviderUid())
+                ? llmProviderRestService.findByUid(llm.getTextProviderUid()) : Optional.empty();
+        if (llmProviderOptional.isPresent() && ResponsesApiStyleSupport.isResponses(llmProviderOptional.get())) {
+            return createResponsesRequest(llmProviderOptional.get(), llm, robot, messageProtobufQuery);
+        }
+        return new ZhipuaiRequest(createZhipuaiChatModel(llm, robot, messageProtobufQuery),
+                createZhipuaiOptions(llm, robot, messageProtobufQuery));
+    }
+
+    /** Responses 链路：options 写入连接信息后，client 由工厂按供应商复用。 */
+    private ZhipuaiRequest createResponsesRequest(LlmProviderEntity provider, RobotLlm llm, RobotProtobuf robot,
+            MessageProtobuf messageProtobufQuery) {
+        if (!StringUtils.hasText(provider.getApiKey())) {
+            throw new IllegalStateException("Provider " + provider.getUid()
+                    + " has apiStyle=RESPONSES but no API key configured; refusing to fall back to the default model");
+        }
+        OpenAiResponsesChatOptions base = ResponsesApiStyleSupport.buildResponsesOptions(llm);
+        if (base == null) {
+            throw new IllegalStateException("Failed to create Responses options for provider " + provider.getUid());
+        }
+        OpenAiResponsesChatOptions options = applyRobotToolCallbacks(base, llm, robot, messageProtobufQuery);
+        String baseUrl = ResponsesApiStyleSupport.resolveResponsesBaseUrl(provider.getType(), provider.getBaseUrl());
+        OpenAiResponsesChatOptions resolved = OpenAiResponsesModelFactory.withConnection(options, baseUrl,
+                provider.getApiKey());
+        // model 默认 options 只携带连接信息与模型参数（不含工具）：Spring AI 合并 ChatOptions 时对
+        // toolCallbacks 是 addAll 拼接而非覆盖，模型默认与 prompt 运行时各带一份会让同一工具被发送两份，
+        // 严格校验的端点（如 DeepSeek Responses）直接拒绝：400 "Tool names must be unique"。
+        OpenAiResponsesChatOptions modelOnlyOptions = OpenAiResponsesModelFactory.withConnection(
+                ResponsesApiStyleSupport.buildResponsesOptions(llm), baseUrl, provider.getApiKey());
+        log.info("Creating dynamic Zhipuai responses model with provider: {} ({})", provider.getType(),
+                provider.getUid());
+        return new ZhipuaiRequest(responsesModelFactory.chatModel(provider, modelOnlyOptions), resolved);
     }
 
     /**
@@ -238,23 +316,20 @@ public class ZhipuaiService extends BaseSpringAIService {
 
     // 直接根据原始 MessageProtobuf（而不是通过 BD_MEDIA 标记）构建用户多模态内容
     // 2026-09-04 Phase 5：委托 ZhipuaiContentParser（仅多模态同步直调路径使用）
-    private List<MessageContent> buildUserContentsFromMessage(MessageProtobuf messageProtobufQuery) {
+    private List<ZhipuaiContentPart> buildUserContentsFromMessage(MessageProtobuf messageProtobufQuery) {
         return ZhipuaiContentParser.contentsFromMessage(messageProtobufQuery);
     }
 
         // 保留：如需自定义解析辅助，可在此处添加
     // 2026-09-04 Phase 5：文本提取委托 ZhipuaiContentParser（仅多模态同步直调路径使用）
-    private String extractFinalTextFromResponse(ChatCompletionResponse response) {
+    private String extractFinalTextFromResponse(ZhipuaiChatCompletion response) {
         try {
-            if (response == null || response.getData() == null || response.getData().getChoices() == null
-                    || response.getData().getChoices().isEmpty()) {
+            if (response == null || response.choices() == null || response.choices().isEmpty()
+                    || response.choices().get(0).message() == null) {
                 return null;
             }
-            Object msgObj = response.getData().getChoices().get(0).getMessage();
-            if (msgObj instanceof ChatMessage cm) {
-                return stripThinkTags(ZhipuaiContentParser.extractTextFromContent(cm.getContent()));
-            }
-            return String.valueOf(msgObj);
+            ZhipuaiChatCompletion.Message cm = response.choices().get(0).message();
+            return stripThinkTags(ZhipuaiContentParser.extractTextFromContent(cm.content()));
         } catch (Exception e) {
             log.warn("extractFinalTextFromResponse failed: {}", e.getMessage());
             return null;
@@ -314,21 +389,25 @@ public class ZhipuaiService extends BaseSpringAIService {
         }
         String modelType = getModel(robot);
 
+        // 获取适当的模型实例 + 匹配的 options（Responses/Chat Completions 成对）。
+        // 配置非法时抛出 IllegalStateException，纳入下方 try 以保证失败也记录用量并返回标准错误
         try {
-            ChatModel chatModel = createZhipuaiChatModel(llm);
-            if (chatModel == null) {
+            ZhipuaiRequest request = createZhipuaiRequest(llm, robot, null);
+            if (request.model() == null) {
                 log.error("Failed to create Zhipuai chat model and no default chat model available");
                 return I18Consts.I18N_SERVICE_TEMPORARILY_UNAVAILABLE;
             }
-            Prompt requestPrompt = prompt;
-            ZhipuaiChatOptions customOptions = createZhipuaiOptions(llm);
-            if (customOptions != null) {
-                requestPrompt = processPromptWithOptions(prompt, customOptions);
-            }
-            var chatClient = createChatClient(chatModel, requestPrompt, robot);
+            Prompt requestPrompt = processPromptWithOptions(prompt, request.options());
+            var chatClient = createChatClient(request.model(), requestPrompt, robot);
             var response = invokePromptSync(chatClient, requestPrompt);
             tokenUsage = tokenUsageHelper.extractTokenUsage(response);
             success = true;
+            if (ResponsesApiStyleSupport.isIncompleteResponse(response)) {
+                success = false;
+                log.warn("Zhipuai Responses sync call ended with status=incomplete, reason={} (model={}, provider={}); "
+                        + "partial text returned, usage recorded as unsuccessful",
+                        ResponsesApiStyleSupport.incompleteReason(response), llm.getTextModel(), llm.getTextProviderUid());
+            }
             return stripThinkTags(promptHelper.extractTextFromResponse(response));
         } catch (Exception e) {
             log.error("Zhipuai API sync error", e);
@@ -353,30 +432,20 @@ public class ZhipuaiService extends BaseSpringAIService {
             String model = getModel(robot);
 
             // 构建多模态内容
-            List<MessageContent> userContents = buildUserContentsFromMessage(messageProtobuf);
+            List<ZhipuaiContentPart> userContents = buildUserContentsFromMessage(messageProtobuf);
             if (userContents.isEmpty()) {
                 // 如果没有有效的多模态内容，回退到纯文本处理
                 return processPromptSync(messageProtobuf.getContent(), robot);
             }
 
-            // 构建消息列表
-            List<ChatMessage> msgs = new ArrayList<>();
-
-            // 如果需要搜索知识库，添加系统消息（这里暂时跳过，因为OCR通常不需要知识库）
-            if (searchKnowledgeBase && robot != null) {
-                // 可以在这里添加知识库相关的系统提示
-            }
-
-            // 添加用户消息
-            msgs.add(ChatMessage.builder()
-                    .role(ChatMessageRole.USER.value())
-                    .content(userContents)
-                    .build());
+            // 消息列表：仅一条多模态用户消息（知识库系统提示暂不参与 OCR 路径）
+            List<ZhipuaiChatMessage> msgs = new ArrayList<>();
+            msgs.add(ZhipuaiChatMessage.user(userContents));
 
             // 获取客户端
-            ZhipuAiClient client = createDynamicClient(robot != null ? robot.getLlm() : null);
+            ZhipuaiApi client = createDynamicClient(robot != null ? robot.getLlm() : null);
             if (client == null) {
-                log.error("No available ZhipuAiClient for multi-modal sync");
+                log.error("No available ZhipuaiApi for multi-modal sync");
                 return I18Consts.I18N_SERVICE_TEMPORARILY_UNAVAILABLE;
             }
 
@@ -385,16 +454,16 @@ public class ZhipuaiService extends BaseSpringAIService {
                     && Boolean.TRUE.equals(robot.getLlm().getThinking());
 
             // 构建请求
-            ChatCompletionCreateParams req = ChatCompletionCreateParams.builder()
+            ZhipuaiChatCompletionRequest req = ZhipuaiChatCompletionRequest.builder()
                     .model(model)
                     .messages(msgs)
-                    .thinking(ChatThinking.builder().type(enableThinking ? ZAI_THINKING_ENABLED : ZAI_THINKING_DISABLED)
-                            .build())
+                    .thinking(Map.of("type", enableThinking ? THINKING_ENABLED : THINKING_DISABLED))
+                    .stream(false)
                     .build();
 
             long start = System.currentTimeMillis();
-            ChatCompletionResponse resp = client.chat().createChatCompletion(req);
-            boolean success = resp != null && resp.isSuccess();
+            ZhipuaiChatCompletion resp = client.chatCompletion(req);
+            boolean success = resp != null && !resp.isError();
             String text = success ? extractFinalTextFromResponse(resp) : null;
             if (text == null)
                 text = "";
@@ -433,8 +502,17 @@ public class ZhipuaiService extends BaseSpringAIService {
         String model = getModel(robot);
 
         // SSE 异步跨线程：visitorUid 经 options toolContext 显式传递（规划 2026-11-25 §4.1）
-        ChatModel chatModel = createZhipuaiChatModel(llm, robot, messageProtobufQuery);
-        if (chatModel == null) {
+        // 模型与 options 成对按 apiStyle 分流（Responses / Chat Completions）
+        ZhipuaiRequest request;
+        try {
+            request = createZhipuaiRequest(llm, robot, messageProtobufQuery);
+        } catch (IllegalStateException e) {
+            // 显式选择 Responses 但配置非法：不静默改发其他协议，走统一 SSE 错误链路
+            log.error("Invalid Zhipuai provider API style configuration", e);
+            sseMessageHelper.handleSseError(e, messageProtobufQuery, messageProtobufReply, emitter);
+            return;
+        }
+        if (request.model() == null) {
             sseMessageHelper.handleSseError(new IllegalStateException("No available Zhipuai chat model"),
                     messageProtobufQuery, messageProtobufReply, emitter);
             return;
@@ -452,12 +530,10 @@ public class ZhipuaiService extends BaseSpringAIService {
             // 多模态 enrich：媒体消息时替换最后一条用户消息为原始内容 JSON，
             // 由 ZhipuaiChatModel.toMessages → ZhipuaiContentParser 解析（等价旧「覆盖用户消息」逻辑）
             Prompt effectivePrompt = enrichPromptMedia(prompt, messageProtobufQuery);
-            ZhipuaiChatOptions sseCustomOptions = createZhipuaiOptions(llm, robot, messageProtobufQuery);
-            if (sseCustomOptions != null) {
-                effectivePrompt = processPromptWithOptions(effectivePrompt, sseCustomOptions);
-            }
+            // options 类型与 model 同源（Responses / Chat Completions），避免 ResponsesRequestBuilder 强转失败
+            effectivePrompt = processPromptWithOptions(effectivePrompt, request.options());
 
-            var chatClient = createChatClient(chatModel, effectivePrompt, robot);
+            var chatClient = createChatClient(request.model(), effectivePrompt, robot);
             // SSE 异步跨线程，conversationId 显式传递（不走 ThreadLocal）
             String conversationId = extractConversationId(messageProtobufQuery);
             invokePromptStream(chatClient, effectivePrompt, conversationId).subscribe(
@@ -479,6 +555,14 @@ public class ZhipuaiService extends BaseSpringAIService {
                                 }
                                 tokenUsage[0] = tokenUsageHelper.extractTokenUsage(response);
                                 success[0] = true;
+                                if (ResponsesApiStyleSupport.isIncompleteResponse(response)) {
+                                    // incomplete 不是失败：已流出的文本有效、仍发 END；但不记作完整成功
+                                    success[0] = false;
+                                    log.warn("Zhipuai Responses stream ended with status=incomplete, reason={} (model={}, provider={}); "
+                                            + "partial text delivered and END will be sent, usage recorded as unsuccessful",
+                                            ResponsesApiStyleSupport.incompleteReason(response), model,
+                                            llm.getTextProviderUid());
+                                }
                             }
                         } catch (Exception ex) {
                             log.error("Zhipuai API SSE error 1: ", ex);

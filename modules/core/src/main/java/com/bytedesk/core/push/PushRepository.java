@@ -22,6 +22,8 @@ import org.springframework.data.repository.query.Param;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 
 import java.time.ZonedDateTime;
 
@@ -32,6 +34,34 @@ public interface PushRepository extends JpaRepository<PushEntity, Long>, JpaSpec
     List<PushEntity> findByStatus(String status);
 
     Optional<PushEntity> findByStatusAndReceiverAndContent(String status, String receiver, String content);
+
+    @Transactional
+    @Modifying
+    @Query("""
+            update PushEntity p set p.status = 'CONFIRMED', p.updatedAt = :now, p.version = p.version + 1
+            where p.id = :id and p.version = :version and p.status = 'PENDING'
+            and p.sendSuccess = true and p.deleted = false and p.updatedAt > :oldest
+            """)
+    int consumeCode(@Param("id") long id, @Param("version") int version,
+            @Param("now") ZonedDateTime now, @Param("oldest") ZonedDateTime oldest);
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Modifying
+    @Query("""
+            update PushEntity p set p.status = 'EXPIRED', p.version = p.version + 1
+            where lower(p.receiver) = :receiver and p.status = 'PENDING' and p.createdAt <= :before
+            """)
+    int revokeEmailCodes(@Param("receiver") String receiver, @Param("before") ZonedDateTime before);
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Modifying
+    @Query("""
+            update PushEntity p set p.status = 'EXPIRED', p.version = p.version + 1
+            where p.receiver = :receiver and p.status = 'PENDING' and p.createdAt <= :before
+            and (p.country = :country or (:country = '86' and (p.country is null or p.country = '')))
+            """)
+    int revokeMobileCodes(@Param("receiver") String receiver, @Param("country") String country,
+            @Param("before") ZonedDateTime before);
 
     Optional<PushEntity> findTopByStatusAndReceiverAndCountryAndContentOrderByUpdatedAtDesc(
             String status,

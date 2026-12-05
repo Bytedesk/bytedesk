@@ -17,6 +17,7 @@ package com.bytedesk.core.rbac.auth;
 import com.bytedesk.core.base.BaseRequest;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 /**
  * @author 20580156@qq.com
@@ -24,18 +25,24 @@ import lombok.EqualsAndHashCode;
  */
 @Data
 @EqualsAndHashCode(callSuper=false)
+@ToString(onlyExplicitlyIncluded = true)
 public class AuthRequest extends BaseRequest {
     
     private static final long serialVersionUID = 1L;
 
+    @ToString.Include
     private String username;
     private String password;
     private String passwordHash; // 密码hash
     private String passwordSalt; // 密码盐
     //
+    @ToString.Include
     private Boolean twoFactorEnabled = false; // 是否启用两步验证
+    @ToString.Include
     private String country;
+    @ToString.Include
     private String mobile;
+    @ToString.Include
     private String email;
     private String code;
 

@@ -30,7 +30,7 @@
 
 ## 配置
 
-配置位于 `starter/src/main/resources/properties/<profile>/ai-dashscope.properties`（kingbase 在 `application-kingbase.properties`）：
+配置位于 `starter/src/main/resources/properties/<profile>/ai-dashscope.properties`（local/open/noai/prod；数据库类型不影响该配置，Kingbase 等数据库通过 `bytedesk.datasource.active` 选库）：
 
 ```properties
 spring.ai.dashscope.decision.enabled=true

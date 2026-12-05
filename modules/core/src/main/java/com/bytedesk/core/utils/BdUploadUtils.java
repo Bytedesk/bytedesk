@@ -18,6 +18,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.util.StringUtils;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
@@ -408,5 +411,151 @@ public class BdUploadUtils {
     public static boolean isPowerPointDocument(@Nullable String fileName) {
         String ext = getFileExtension(fileName);
         return ext.matches("pptx|ppt");
+    }
+
+    /**
+     * 服务端扩展名 → Content-Type 映射。上传对象的 Content-Type 必须由服务端根据校验后的扩展名推导，
+     * 不信任客户端提交的 Content-Type（可被伪造为 text/html 触发存储型 XSS）。
+     * 不在映射内的扩展名一律 application/octet-stream。
+     */
+    private static final Map<String, String> CONTENT_TYPES = Map.ofEntries(
+        Map.entry("jpg", "image/jpeg"), Map.entry("jpeg", "image/jpeg"), Map.entry("png", "image/png"),
+        Map.entry("gif", "image/gif"), Map.entry("bmp", "image/bmp"), Map.entry("webp", "image/webp"),
+        Map.entry("ico", "image/x-icon"), Map.entry("tiff", "image/tiff"), Map.entry("tif", "image/tiff"),
+        Map.entry("heic", "image/heic"), Map.entry("heif", "image/heif"),
+        Map.entry("pdf", "application/pdf"), Map.entry("txt", "text/plain"), Map.entry("rtf", "application/rtf"),
+        Map.entry("doc", "application/msword"),
+        Map.entry("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        Map.entry("xls", "application/vnd.ms-excel"),
+        Map.entry("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+        Map.entry("ppt", "application/vnd.ms-powerpoint"),
+        Map.entry("pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+        Map.entry("zip", "application/zip"), Map.entry("rar", "application/vnd.rar"),
+        Map.entry("7z", "application/x-7z-compressed"), Map.entry("tar", "application/x-tar"),
+        Map.entry("gz", "application/gzip"),
+        Map.entry("mp3", "audio/mpeg"), Map.entry("wav", "audio/wav"), Map.entry("aac", "audio/aac"),
+        Map.entry("ogg", "audio/ogg"), Map.entry("flac", "audio/flac"), Map.entry("m4a", "audio/mp4"),
+        Map.entry("mp4", "video/mp4"), Map.entry("avi", "video/x-msvideo"), Map.entry("mov", "video/quicktime"),
+        Map.entry("wmv", "video/x-ms-wmv"), Map.entry("flv", "video/x-flv"), Map.entry("mkv", "video/x-matroska"),
+        Map.entry("webm", "video/webm"), Map.entry("vcf", "text/vcard")
+    );
+
+    private static final String DEFAULT_CONTENT_TYPE = "application/octet-stream";
+
+    /**
+     * 根据文件名（校验后的安全文件名）在服务端推导 Content-Type，未知扩展名返回 application/octet-stream
+     */
+    public static String resolveContentType(@Nullable String fileName) {
+        String ext = getFileExtension(fileName);
+        if (!StringUtils.hasText(ext) && StringUtils.hasText(fileName)) {
+            // 调用方可能直接传入扩展名（无点），而非文件名
+            ext = fileName.trim().toLowerCase();
+            while (ext.startsWith(".")) {
+                ext = ext.substring(1);
+            }
+        }
+        if (!StringUtils.hasText(ext)) {
+            return DEFAULT_CONTENT_TYPE;
+        }
+        return CONTENT_TYPES.getOrDefault(ext, DEFAULT_CONTENT_TYPE);
+    }
+
+    /**
+     * 检测文件签名（magic bytes）对应的 MIME。仅覆盖具有稳定、无歧义签名的格式；
+     * 返回 null 表示无可靠签名（如 txt/mp3 等无固定头），调用方不应据此判定为伪造。
+     */
+    public static String detectSignatureMimeType(@Nullable InputStream inputStream) {
+        if (inputStream == null) {
+            return null;
+        }
+        try {
+            inputStream.mark(16);
+            byte[] header = new byte[16];
+            int read = 0;
+            while (read < header.length) {
+                int n = inputStream.read(header, read, header.length - read);
+                if (n == -1) {
+                    break;
+                }
+                read += n;
+            }
+            inputStream.reset();
+            if (read < 4) {
+                return null;
+            }
+            if (matches(header, 0xFF, 0xD8, 0xFF)) return "image/jpeg";
+            if (matches(header, 0x89, 0x50, 0x4E, 0x47)) return "image/png";
+            if (ascii(header, "GIF8")) return "image/gif";
+            if (ascii(header, "%PDF")) return "application/pdf";
+            if (matches(header, 0x50, 0x4B, 0x03, 0x04) || matches(header, 0x50, 0x4B, 0x05, 0x06)) return "application/zip";
+            if (read >= 12 && ascii(header, "RIFF") && ascii(header, 8, "WEBP")) return "image/webp";
+            if (ascii(header, "BM")) return "image/bmp";
+            if (matches(header, 0x49, 0x49, 0x2A, 0x00) || matches(header, 0x4D, 0x4D, 0x00, 0x2A)) return "image/tiff";
+            if (read >= 12 && ascii(header, 4, "ftyp")) return "image/heic";
+            if (matches(header, 0x1A, 0x45, 0xDF, 0xA3)) return "video/webm";
+            if (ascii(header, "fLaC")) return "audio/flac";
+            if (ascii(header, "ID3")) return "audio/mpeg";
+            if (ascii(header, "OggS")) return "audio/ogg";
+            return null;
+        } catch (IOException e) {
+            log.warn("Failed to read file signature: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 扩展名声明的类型与签名检测出的类型是否兼容。签名无可靠结果（null）时视为兼容（不做判定）。
+     * zip 容器同时被 docx/xlsx/pptx 使用，只要扩展名属于 zip 容器族即视为兼容。
+     */
+    public static boolean isSignatureConsistent(String extension, @Nullable String detectedMimeType) {
+        if (!StringUtils.hasText(detectedMimeType)) {
+            return true;
+        }
+        String ext = getFileExtension(extension);
+        if (!StringUtils.hasText(ext)) {
+            // 调用方可能直接传入扩展名（无点），而非文件名
+            ext = extension == null ? "" : extension.trim().toLowerCase();
+            while (ext.startsWith(".")) {
+                ext = ext.substring(1);
+            }
+        }
+        String expected = resolveContentType(ext);
+        if (DEFAULT_CONTENT_TYPE.equals(expected)) {
+            return true;
+        }
+        if (expected.equals(detectedMimeType)) {
+            return true;
+        }
+        // Office 文档为 zip 容器：仅当扩展名本身属于 zip 容器族时才接受 zip 签名
+        return "application/zip".equals(detectedMimeType)
+            && (ext.equals("docx") || ext.equals("xlsx") || ext.equals("pptx") || ext.equals("zip"));
+    }
+
+    private static boolean matches(byte[] header, int... signature) {
+        if (header.length < signature.length) {
+            return false;
+        }
+        for (int i = 0; i < signature.length; i++) {
+            if ((header[i] & 0xFF) != (signature[i] & 0xFF)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean ascii(byte[] header, String signature) {
+        return ascii(header, 0, signature);
+    }
+
+    private static boolean ascii(byte[] header, int offset, String signature) {
+        if (header.length < offset + signature.length()) {
+            return false;
+        }
+        for (int i = 0; i < signature.length(); i++) {
+            if (header[offset + i] != (byte) signature.charAt(i)) {
+                return false;
+            }
+        }
+        return true;
     }
 }

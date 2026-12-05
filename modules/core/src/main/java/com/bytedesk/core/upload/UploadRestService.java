@@ -15,17 +15,18 @@ package com.bytedesk.core.upload;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.MalformedURLException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-// import java.nio.file.Paths;
+import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.Optional;
 import java.util.stream.Stream;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import javax.imageio.ImageIO;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.modelmapper.ModelMapper;
@@ -53,9 +54,9 @@ import com.bytedesk.core.uid.UidUtils;
 import com.bytedesk.core.upload.storage.UploadObjectStorage;
 import com.bytedesk.core.upload.storage.UploadStorageException;
 import com.bytedesk.core.upload.storage.UploadStorageFileNotFoundException;
-import com.bytedesk.core.utils.BdDateUtils;
 import com.bytedesk.core.utils.BdUploadUtils;
 import com.bytedesk.core.utils.ConvertUtils;
+import com.bytedesk.core.utils.OutboundUrlPolicy;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -80,6 +81,14 @@ public class UploadRestService extends BaseRestService<UploadEntity, UploadReque
 
 	private final UploadSecurityLogger uploadSecurityLogger;
 
+	private final UploadValidationService uploadValidationService;
+
+	/** 远程拉取连接/读取超时（毫秒） */
+	private static final int REMOTE_FETCH_CONNECT_TIMEOUT_MS = 10_000;
+	private static final int REMOTE_FETCH_READ_TIMEOUT_MS = 30_000;
+	/** 远程拉取最大重定向跳数，每一跳都重新做 SSRF 校验 */
+	private static final int REMOTE_FETCH_MAX_REDIRECTS = 3;
+
 	// 可选依赖：水印服务（当 bytedesk.watermark.enabled=false 时不加载）
 	private final ObjectProvider<UploadWatermarkService> uploadWatermarkServiceProvider;
 
@@ -96,6 +105,7 @@ public class UploadRestService extends BaseRestService<UploadEntity, UploadReque
 			AuthService authService,
 			UploadSecurityConfig uploadSecurityConfig,
 			UploadSecurityLogger uploadSecurityLogger,
+			UploadValidationService uploadValidationService,
 			ObjectProvider<UploadWatermarkService> uploadWatermarkServiceProvider,
 			ObjectProvider<UploadObjectStorage> uploadObjectStorageProvider) {
 		this.uploadDir = uploadDir;
@@ -106,20 +116,42 @@ public class UploadRestService extends BaseRestService<UploadEntity, UploadReque
 		this.authService = authService;
 		this.uploadSecurityConfig = uploadSecurityConfig;
 		this.uploadSecurityLogger = uploadSecurityLogger;
+		this.uploadValidationService = uploadValidationService;
 		this.uploadWatermarkServiceProvider = uploadWatermarkServiceProvider;
 		this.uploadObjectStorageProvider = uploadObjectStorageProvider;
 	}
 
 	/**
-	 * 懒解析对象存储实现；出现循环依赖异常时按无实现处理，回落本地磁盘存储
+	 * 懒解析对象存储实现：企业版上下文中可能同时存在多个实现（core 的 S3 + enterprise 的腾讯云 COS 等），
+	 * 取第一个 isEnabled() 的实现；均未启用时返回 null 回落本地磁盘存储，且不会访问任何未启用的实现。
+	 * 出现循环依赖异常时同样按无实现处理。
 	 */
 	private UploadObjectStorage resolveObjectStorage() {
 		try {
-			return uploadObjectStorageProvider.getIfAvailable();
+			// ObjectProvider.stream() 按 bean 名逐个解析，多个实现共存时不会触发 NoUniqueBeanDefinitionException
+			for (UploadObjectStorage candidate : uploadObjectStorageProvider.stream().toList()) {
+				if (candidate.isEnabled()) {
+					return candidate;
+				}
+			}
+			return null;
 		} catch (BeanCreationException e) {
 			log.warn("对象存储实现加载失败，回落本地磁盘存储: {}", e.getMessage());
 			return null;
+		} catch (org.springframework.beans.factory.NoUniqueBeanDefinitionException e) {
+			log.warn("对象存储实现不唯一且无法判定启用状态，回落本地磁盘存储: {}", e.getMessage());
+			return null;
 		}
+	}
+
+	/**
+	 * Uploads an internally prepared file using the currently selected object-storage provider.
+	 * Unlike {@link #handleFileUpload(MultipartFile, UploadRequest)}, this does not create an
+	 * upload record or fall back to local disk when no object-storage provider is enabled.
+	 */
+	public String uploadToSelectedObjectStorage(MultipartFile file, String fileName) {
+		UploadObjectStorage objectStorage = resolveObjectStorage();
+		return objectStorage == null ? null : objectStorage.upload(file, fileName, null);
 	}
 
 	@Override
@@ -189,141 +221,270 @@ public class UploadRestService extends BaseRestService<UploadEntity, UploadReque
 		return null;
 	}
 
-	// 给出图片URL地址，将其保存到本地
-    public String storeFromUrl(String url, String fileName) {
-		// fileName添加前缀: 20240916144702_, // 例如：20240916144702_身份证-背面.jpg
-		fileName = BdDateUtils.formatDatetimeUid() + "_" + fileName;
-		// storeFromUrl url: https://api.telegram.org/file/bot7968513107:AAHuHmMSQM_4CeO46bAr0FmLH5ryvzzJ2dQ/photos/file_2.jpg, fileName: 20250617172223_file_2.jpg
-		log.info("storeFromUrl url: {}, fileName: {}", url, fileName);
-        // 根据当前日期创建文件夹，格式如：2021/03/15
-        String currentDateFolder = BdDateUtils.formatDateSlashNow();
+    // ========== 写入路径：均先经 UploadValidationService 校验 ==========
 
-        try {
-            // 构建包含日期文件夹的文件路径
-            Path dateFolderPath = this.uploadDir.resolve(currentDateFolder);
-            Files.createDirectories(dateFolderPath); // 创建日期文件夹（如果不存在）
-
-            Path destinationFile = dateFolderPath.resolve(fileName).normalize().toAbsolutePath();
-
-            if (!destinationFile.getParent().equals(dateFolderPath.toAbsolutePath())) {
-                // 这是一个安全检查
-				throw new UploadStorageException("非法文件路径（疑似路径穿越攻击）", 400);
-            }
-
-            // 下载并保存图片
-			try (InputStream inputStream = URI.create(url).toURL().openStream()) {
-                Files.copy(inputStream, destinationFile, StandardCopyOption.REPLACE_EXISTING);
-            }
-
-            // return destinationFile.toString();
-			String uploadPath = currentDateFolder + "/" + fileName;
-			String fileUrl = String.format("%s/file/%s", bytedeskProperties.getUploadUrl(), uploadPath);
-			return fileUrl;
-        } catch (IOException e) {
+	/**
+	 * 远程抓取：仅允许 http/https 且解析到公网地址的 URL，带超时、大小上限、逐跳重定向 SSRF 校验。
+	 */
+	public String storeFromRemoteUrl(String url, String fileName, UploadRequest request, HttpServletRequest httpRequest) {
+		URI uri;
+		try {
+			uri = OutboundUrlPolicy.validatePublicUrl(url);
+		} catch (IllegalArgumentException | java.net.UnknownHostException e) {
+			uploadSecurityLogger.logSecurityThreat(null, request, "SSRF_BLOCKED",
+				"远程拉取地址不允许: " + (url == null ? "null" : url), httpRequest);
+			throw new UploadStorageException("远程地址不允许访问", 400, e);
+		}
+		log.info("storeFromRemoteUrl url: {}, fileName: {}", url, fileName);
+		try {
+			HttpURLConnection conn = openValidatedConnection(uri, httpRequest, request);
+			long declaredSize = conn.getContentLengthLong();
+			long maxBytes = uploadSecurityConfig.getMaxFileSize();
+			if (declaredSize > maxBytes) {
+				conn.disconnect();
+				throw new UploadStorageException("远程文件过大，最大支持" + getFileSizeDescription(), 413);
+			}
+			try (InputStream remote = conn.getInputStream()) {
+				Path tempFile = Files.createTempFile("bytedesk-remote-", ".tmp");
+				try {
+					long actual = copyWithLimit(remote, tempFile, maxBytes);
+					if (actual == 0) {
+						throw new UploadStorageException("空文件，无法上传", 400);
+					}
+					try (InputStream in = Files.newInputStream(tempFile)) {
+						uploadValidationService.validateStream(in, actual, fileName, request, httpRequest);
+					}
+					return publishLocal(tempFile, fileName);
+				} finally {
+					Files.deleteIfExists(tempFile);
+				}
+			} finally {
+				conn.disconnect();
+			}
+		} catch (UploadStorageException e) {
+			throw e;
+		} catch (IOException e) {
+			uploadSecurityLogger.logUploadFailure(null, request,
+				"从URL下载并保存文件失败: " + (e.getMessage() == null ? "未知错误" : e.getMessage()), httpRequest);
 			throw new UploadStorageException(
-				"从URL下载并保存文件失败: " + (e.getMessage() == null ? "未知错误" : e.getMessage()),
-				400,
-				e
-			);
-        }
-    }
+				"从URL下载并保存文件失败: " + (e.getMessage() == null ? "未知错误" : e.getMessage()), 400, e);
+		}
+	}
+
+	/**
+	 * 打开连接并手动跟随有限次重定向，每一跳都重新做 SSRF 校验（防止 30x 到内网地址）。
+	 */
+	private HttpURLConnection openValidatedConnection(URI uri, HttpServletRequest httpRequest, UploadRequest request)
+			throws IOException {
+		URI current = uri;
+		for (int hop = 0; hop <= REMOTE_FETCH_MAX_REDIRECTS; hop++) {
+			HttpURLConnection conn = (HttpURLConnection) current.toURL().openConnection();
+			conn.setInstanceFollowRedirects(false);
+			conn.setConnectTimeout(REMOTE_FETCH_CONNECT_TIMEOUT_MS);
+			conn.setReadTimeout(REMOTE_FETCH_READ_TIMEOUT_MS);
+			conn.setRequestMethod("GET");
+			int status = conn.getResponseCode();
+			if (status >= 300 && status < 400) {
+				String location = conn.getHeaderField("Location");
+				conn.disconnect();
+				if (location == null || hop == REMOTE_FETCH_MAX_REDIRECTS) {
+					throw new UploadStorageException("远程重定向次数过多或缺少目标", 502);
+				}
+				URI next = current.resolve(location);
+				try {
+					next = OutboundUrlPolicy.validatePublicUrl(next.toString());
+				} catch (IllegalArgumentException | java.net.UnknownHostException e) {
+					uploadSecurityLogger.logSecurityThreat(null, request, "SSRF_REDIRECT_BLOCKED",
+						"重定向目标不允许: " + location, httpRequest);
+					throw new UploadStorageException("重定向目标不允许访问", 400, e);
+				}
+				current = next;
+				continue;
+			}
+			if (status != HttpURLConnection.HTTP_OK) {
+				conn.disconnect();
+				throw new UploadStorageException("远程文件不可用: HTTP " + status, 502);
+			}
+			return conn;
+		}
+		throw new UploadStorageException("远程重定向次数过多", 502);
+	}
+
+	/** 按字节上限复制，超出即中止 */
+	private long copyWithLimit(InputStream in, Path target, long maxBytes) throws IOException {
+		long total = 0;
+		byte[] buffer = new byte[64 * 1024];
+		try (OutputStream out = Files.newOutputStream(target)) {
+			int n;
+			while ((n = in.read(buffer)) != -1) {
+				total += n;
+				if (total > maxBytes) {
+					throw new UploadStorageException("远程文件过大，最大支持" + getFileSizeDescription(), 413);
+				}
+				out.write(buffer, 0, n);
+			}
+		}
+		return total;
+	}
+
+	/**
+	 * 本地临时文件导入：仅接受 JVM 临时目录内的文件（渠道先下载到临时文件后调用），不接受任意路径。
+	 */
+	public String storeLocalFile(java.io.File localFile, String fileName, UploadRequest request,
+			HttpServletRequest httpRequest) {
+		if (localFile == null || !localFile.isFile()) {
+			throw new UploadStorageException("本地文件不存在", 400);
+		}
+		Path source = localFile.toPath().toAbsolutePath().normalize();
+		Path tempRoot = Paths.get(System.getProperty("java.io.tmpdir")).toAbsolutePath().normalize();
+		if (!source.startsWith(tempRoot)) {
+			uploadSecurityLogger.logSecurityThreat(null, request, "LOCAL_PATH_BLOCKED",
+				"本地导入路径不在临时目录内: " + source, httpRequest);
+			throw new UploadStorageException("本地文件路径不允许", 400);
+		}
+		try (InputStream in = Files.newInputStream(source)) {
+			long size = Files.size(source);
+			uploadValidationService.validateStream(in, size, fileName, request, httpRequest);
+			Path tempCopy = Files.createTempFile("bytedesk-local-", ".tmp");
+			try {
+				Files.copy(source, tempCopy, StandardCopyOption.REPLACE_EXISTING);
+				return publishLocal(tempCopy, fileName);
+			} finally {
+				Files.deleteIfExists(tempCopy);
+			}
+		} catch (UploadStorageException e) {
+			throw e;
+		} catch (IOException e) {
+			throw new UploadStorageException("读取本地文件失败", 503, e);
+		}
+	}
+
+	public String storeFromUrl(String url, String fileName) {
+		return storeFromUrl(url, fileName, null, null);
+	}
+
+	/**
+	 * 兼容入口：按 URL 协议分流。http/https 走远程抓取；file: 仅允许临时目录内文件。
+	 */
+	public String storeFromUrl(String url, String fileName, UploadRequest request, HttpServletRequest httpRequest) {
+		if (url == null) {
+			throw new UploadStorageException("URL 为空", 400);
+		}
+		String trimmed = url.trim();
+		String schemeLower = trimmed.toLowerCase();
+		if (schemeLower.startsWith("http://") || schemeLower.startsWith("https://")) {
+			return storeFromRemoteUrl(trimmed, fileName, request, httpRequest);
+		}
+		if (schemeLower.startsWith("file:")) {
+			try {
+				return storeLocalFile(Paths.get(URI.create(trimmed)).toFile(), fileName, request, httpRequest);
+			} catch (IllegalArgumentException e) {
+				throw new UploadStorageException("本地文件路径不允许", 400, e);
+			}
+		}
+		uploadSecurityLogger.logSecurityThreat(null, request, "SSRF_BLOCKED", "不支持的 URL 协议: " + url, httpRequest);
+		throw new UploadStorageException("不支持的 URL 协议", 400);
+	}
+
+	/** 将已校验的临时文件复制到日期目录（本地存储） */
+	private String publishLocal(Path validatedTemp, String fileName) throws IOException {
+		String currentDateFolder = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy/MM/dd"));
+		Path dateFolderPath = uploadDir.resolve(currentDateFolder);
+		Files.createDirectories(dateFolderPath);
+		Path destinationFile = resolveInsideUploadDir(dateFolderPath, fileName);
+		Files.copy(validatedTemp, destinationFile, StandardCopyOption.REPLACE_EXISTING);
+		String uploadPath = currentDateFolder + "/" + destinationFile.getFileName();
+		return String.format("%s/file/%s", bytedeskProperties.getUploadUrl(), uploadPath);
+	}
 
 	public String store(MultipartFile file, String fileName) {
 		return store(file, fileName, null);
 	}
 
 	public String store(MultipartFile file, String fileName, UploadRequest request) {
-		// 文件名再次过滤，防止绕过
-		fileName = filterAndRenameFileName(fileName);
-		// 根据当前日期创建文件夹，格式如：2021/03/15
-		DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy/MM/dd");
-		String currentDateFolder = LocalDate.now().format(formatter);
+		return store(file, fileName, request, null);
+	}
 
+	public String store(MultipartFile file, String fileName, UploadRequest request, HttpServletRequest httpRequest) {
 		try {
 			if (file == null || file.isEmpty()) {
 				throw new UploadStorageException("空文件，无法上传", 400);
 			}
+			String original = (fileName != null && !fileName.isBlank()) ? fileName : file.getOriginalFilename();
+			UploadValidationService.ValidatedUpload validated =
+				uploadValidationService.validate(file, original, request, httpRequest);
+			String safeFileName = validated.safeFileName();
 
-			// 文件类型白名单校验
-			String contentType = file.getContentType();
-			if (!isAllowedFileType(fileName, contentType)) {
-				String ext = getFileExt(fileName);
-				String reason = (ext == null || ext.isEmpty()) ? "不支持的文件类型" : ("不支持的文件类型: ." + ext);
-				throw new UploadStorageException(reason, 415);
-			}
-			// 文件大小限制
-			if (!isFileSizeValid(file.getSize())) {
-				throw new UploadStorageException("文件过大，最大支持" + getFileSizeDescription(), 413);
-			}
-			// 图片内容校验
-			if (uploadSecurityConfig.isEnableImageValidation() && isImageFile(fileName, contentType)) {
-				try {
-					ImageIO.read(file.getInputStream());
-				} catch (Exception e) {
-					throw new UploadStorageException("图片内容校验失败（文件可能已损坏或伪造扩展名）", 422);
-				}
-			}
-			// 构建包含日期文件夹的文件路径
-			Path dateFolderPath = this.uploadDir.resolve(currentDateFolder);
-			Files.createDirectories(dateFolderPath); // 创建日期文件夹（如果不存在）
+			String currentDateFolder = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy/MM/dd"));
+			Path dateFolderPath = uploadDir.resolve(currentDateFolder);
+			Files.createDirectories(dateFolderPath);
+			Path destinationFile = resolveInsideUploadDir(dateFolderPath, safeFileName);
 
-			Path destinationFile = dateFolderPath.resolve(fileName).normalize().toAbsolutePath();
-
-			if (!destinationFile.getParent().equals(dateFolderPath.toAbsolutePath())) {
-				// 这是一个安全检查
-				throw new UploadStorageException("非法文件路径（疑似路径穿越攻击）", 400);
-			}
-
-			// 检查是否需要添加水印（水印服务可能未启用）
 			UploadWatermarkService uploadWatermarkService = uploadWatermarkServiceProvider.getIfAvailable();
 			if (uploadWatermarkService != null && uploadWatermarkService.shouldAddWatermark(file, request)) {
-				log.info("为图片添加水印: {}", fileName);
+				log.info("为图片添加水印: {}", safeFileName);
 				uploadWatermarkService.addWatermarkToFile(file, destinationFile, request);
 			} else {
-				// 直接保存原文件
 				try (InputStream inputStream = file.getInputStream()) {
 					Files.copy(inputStream, destinationFile, StandardCopyOption.REPLACE_EXISTING);
 				}
 			}
-
-			// 返回包含日期文件夹的文件名路径
-			String uploadPath = currentDateFolder + "/" + fileName;
-			String fileUrl = String.format("%s/file/%s", bytedeskProperties.getUploadUrl(), uploadPath);
-			return fileUrl;
-
+			String uploadPath = currentDateFolder + "/" + safeFileName;
+			return String.format("%s/file/%s", bytedeskProperties.getUploadUrl(), uploadPath);
 		} catch (IOException e) {
 			throw new UploadStorageException(
-				"保存文件失败: " + (e.getMessage() == null ? "未知错误" : e.getMessage()),
-				503,
-				e
-			);
+				"保存文件失败: " + (e.getMessage() == null ? "未知错误" : e.getMessage()), 503, e);
 		}
+	}
+
+	/** 已由 handleFileUpload 校验过的文件直接落盘，避免重复读取 Multipart 流做二次校验 */
+	private String storeValidated(MultipartFile file, UploadValidationService.ValidatedUpload validated, UploadRequest request) {
+		try {
+			String safeFileName = validated.safeFileName();
+			String currentDateFolder = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy/MM/dd"));
+			Path dateFolderPath = uploadDir.resolve(currentDateFolder);
+			Files.createDirectories(dateFolderPath);
+			Path destinationFile = resolveInsideUploadDir(dateFolderPath, safeFileName);
+			UploadWatermarkService uploadWatermarkService = uploadWatermarkServiceProvider.getIfAvailable();
+			if (uploadWatermarkService != null && uploadWatermarkService.shouldAddWatermark(file, request)) {
+				log.info("为图片添加水印: {}", safeFileName);
+				uploadWatermarkService.addWatermarkToFile(file, destinationFile, request);
+			} else {
+				try (InputStream inputStream = file.getInputStream()) {
+					Files.copy(inputStream, destinationFile, StandardCopyOption.REPLACE_EXISTING);
+				}
+			}
+			String uploadPath = currentDateFolder + "/" + safeFileName;
+			return String.format("%s/file/%s", bytedeskProperties.getUploadUrl(), uploadPath);
+		} catch (IOException e) {
+			throw new UploadStorageException(
+				"保存文件失败: " + (e.getMessage() == null ? "未知错误" : e.getMessage()), 503, e);
+		}
+	}
+
+	/** 规范化并校验目标路径必须位于 baseDir 内（防路径穿越） */
+	private Path resolveInsideUploadDir(Path baseDir, String fileName) {
+		Path base = baseDir.toAbsolutePath().normalize();
+		Path target = base.resolve(fileName).normalize().toAbsolutePath();
+		if (!target.startsWith(base) || target.getParent() == null || !target.getParent().equals(base)) {
+			throw new UploadStorageException("非法文件路径（疑似路径穿越攻击）", 400);
+		}
+		return target;
 	}
 
     // ========== 安全辅助方法 ========== 
     // 文件类型白名单校验 - 使用配置化的安全策略（public 供企业版对象存储实现复用同一套校验规则）
     public boolean isAllowedFileType(String fileName, String contentType) {
-        String ext = getFileExt(fileName);
+        String ext = UploadSecurityConfig.normalizeExtension(getFileExt(fileName));
+        // 主动内容（含 svg/svgz）与不在白名单的扩展名一律拒绝；audit 模式下仅放行并记录
+        return uploadSecurityConfig.isExtensionAllowed(ext, new boolean[1]);
+    }
 
-		// 主动内容文件（尤其是 SVG）存在脚本执行风险，禁止通过上传链路直接落盘
-		if ("svg".equalsIgnoreCase(ext) || "svgz".equalsIgnoreCase(ext)) {
-			return false;
-		}
-		if (contentType != null && contentType.toLowerCase().contains("image/svg")) {
-			return false;
-		}
-        
-        // 检查扩展名
-        if (!uploadSecurityConfig.isExtensionAllowed(ext)) {
-            return false;
-        }
-        
-        // 检查MIME类型
-        if (contentType != null && !uploadSecurityConfig.isMimeTypeAllowed(contentType)) {
-            return false;
-        }
-        
-        return true;
+    /**
+     * 扩展名策略校验，并在 audit 模式放行时记录审计；返回是否允许
+     */
+    public boolean isAllowedFileType(String fileName, String contentType, boolean[] auditRejected) {
+        return uploadSecurityConfig.isExtensionAllowed(UploadSecurityConfig.normalizeExtension(getFileExt(fileName)), auditRejected);
     }
 
     public boolean isImageFile(String fileName, String contentType) {
@@ -336,22 +497,7 @@ public class UploadRestService extends BaseRestService<UploadEntity, UploadReque
 
     // 文件名过滤与重命名 - 使用配置化的安全策略
     public String filterAndRenameFileName(String fileName) {
-        if (fileName == null) fileName = "file";
-        
-        // 检查文件名长度
-        if (fileName.length() > uploadSecurityConfig.getMaxFileNameLength()) {
-            fileName = BdUploadUtils.truncateFileName(fileName, uploadSecurityConfig.getMaxFileNameLength());
-        }
-        
-        if (uploadSecurityConfig.isEnableFileNameFilter()) {
-            fileName = BdUploadUtils.sanitizeFileName(fileName);
-        }
-        
-        if (uploadSecurityConfig.isForceRename()) {
-            fileName = BdUploadUtils.generateSafeFileName(fileName);
-        }
-        
-        return fileName;
+        return uploadValidationService.filterAndRenameFileName(fileName);
     }
 
     // 文件大小校验
@@ -362,7 +508,9 @@ public class UploadRestService extends BaseRestService<UploadEntity, UploadReque
     // 获取文件大小限制描述
     public String getFileSizeDescription() {
         return uploadSecurityConfig.getMaxFileSizeDescription();
-    }	public Stream<Path> loadAll() {
+    }
+
+	public Stream<Path> loadAll() {
 		try {
 			return Files.walk(this.uploadDir, 1)
 					.filter(path -> !path.equals(this.uploadDir))
@@ -455,18 +603,18 @@ public class UploadRestService extends BaseRestService<UploadEntity, UploadReque
 			log.info("Loading file from filename: {}, extracted datePath: {}", normalizedInput, datePath);
 		}
 		
-		// 构建文件夹路径
-		Path dateFolderPath = this.uploadDir.resolve(datePath);
-
-		// 创建日期文件夹（如果不存在）
-		try {
-			Files.createDirectories(dateFolderPath);
-		} catch (IOException e) {
-			log.error("Failed to create directory: {}", dateFolderPath, e);
+		// 构建文件夹路径：读取路径不再创建目录，规范化后必须仍在上传根目录内
+		Path uploadRoot = this.uploadDir.toAbsolutePath().normalize();
+		Path filePath = uploadRoot.resolve(datePath).resolve(filename).normalize().toAbsolutePath();
+		if (!filePath.startsWith(uploadRoot)) {
+			log.warn("Rejected file path outside upload dir: {}", filenameOrPath);
+			throw new UploadStorageFileNotFoundException("File not found: " + filename);
 		}
-
-		// 构建完整的文件路径
-		Path filePath = dateFolderPath.resolve(filename);
+		Path dateFolderPath = filePath.getParent();
+		if (dateFolderPath == null || !Files.isDirectory(dateFolderPath)) {
+			log.warn("File directory does not exist: {}", dateFolderPath);
+			throw new UploadStorageFileNotFoundException("File not found: " + filename);
+		}
 		log.info("Full file path: {}", filePath);
 
 		try {
@@ -549,44 +697,11 @@ public class UploadRestService extends BaseRestService<UploadEntity, UploadReque
 			request.getFileName(), request.getFileType(), request.getKbType(), request.getExtra());
 
 		try {
-			if (file == null || file.isEmpty()) {
-				uploadSecurityLogger.logUploadFailure(file, request, "空文件", httpRequest);
-				throw new UploadStorageException("空文件，无法上传", 400);
-			}
-
-			// 1. 文件类型白名单校验
+			// 1-3. 统一校验：空检查/文件名过滤重命名/扩展名策略（默认拒绝）/大小/签名/图片解码/病毒扫描
+			UploadValidationService.ValidatedUpload validated =
+				uploadValidationService.validate(file, request, httpRequest);
 			String originalFileName = file.getOriginalFilename();
-			if (originalFileName == null || originalFileName.trim().isEmpty()) {
-				uploadSecurityLogger.logUploadFailure(file, request, "文件名为空", httpRequest);
-				throw new UploadStorageException("文件名为空，无法上传", 400);
-			}
-			String safeFileName = filterAndRenameFileName(originalFileName);
-			String contentType = file.getContentType();
-			if (!isAllowedFileType(safeFileName, contentType)) {
-				String ext = getFileExt(safeFileName);
-				uploadSecurityLogger.logSecurityThreat(file, request, "ILLEGAL_FILE_TYPE", 
-					(ext == null || ext.isEmpty()) ? "不支持的文件类型" : ("不支持的文件类型: ." + ext), httpRequest);
-				String reason = (ext == null || ext.isEmpty()) ? "不支持的文件类型" : ("不支持的文件类型: ." + ext);
-				throw new UploadStorageException(reason, 415);
-			}
-
-			// 2. 文件大小限制
-			if (!isFileSizeValid(file.getSize())) {
-				uploadSecurityLogger.logUploadFailure(file, request, 
-					"文件过大，最大支持" + getFileSizeDescription(), httpRequest);
-				throw new UploadStorageException("文件过大，最大支持" + getFileSizeDescription(), 413);
-			}
-
-			// 3. 图片内容校验（防止伪造扩展名）
-			if (uploadSecurityConfig.isEnableImageValidation() && isImageFile(safeFileName, contentType)) {
-				try {
-					ImageIO.read(file.getInputStream());
-				} catch (Exception e) {
-					uploadSecurityLogger.logSecurityThreat(file, request, "FAKE_IMAGE", 
-						"图片内容校验失败", httpRequest);
-					throw new UploadStorageException("图片内容校验失败（文件可能已损坏或伪造扩展名）", 422);
-				}
-			}
+			String safeFileName = validated.safeFileName();
 
 			UserEntity user = authService.getUser();
 			UserProtobuf userProtobuf = null;
@@ -602,19 +717,15 @@ public class UploadRestService extends BaseRestService<UploadEntity, UploadReque
 				request.setOrgUid(user.getOrgUid());
 			}
 
-			// 4. 存储文件并获取实际的文件URL（对象存储为可选依赖：社区版无实现时回落本地磁盘）
+			// 4. 存储文件并获取实际的文件URL（对象存储为可选依赖：社区版无实现或 provider=local 时回落本地磁盘）
 			UploadObjectStorage uploadObjectStorage = resolveObjectStorage();
 			String fileUrl;
-			if (uploadObjectStorage != null && uploadObjectStorage.isEnabled()) {
-				log.info("对象存储已启用，使用对象存储保存文件");
+			if (uploadObjectStorage != null) {
+				log.info("对象存储已启用，使用对象存储保存文件: provider={}", bytedeskProperties.getStorageProviderName());
 				fileUrl = uploadObjectStorage.upload(file, safeFileName, request);
 			} else {
-				if (uploadObjectStorage == null) {
-					log.info("对象存储未启用（社区版仅本地磁盘存储），使用本地文件系统存储文件");
-				} else {
-					log.info("对象存储未启用，使用本地文件系统存储文件");
-				}
-				fileUrl = store(file, safeFileName, request);
+				log.info("对象存储未启用（provider={}），使用本地文件系统存储文件", bytedeskProperties.getStorageProviderName());
+				fileUrl = storeValidated(file, validated, request);
 			}
 			if (fileUrl == null || fileUrl.trim().isEmpty()) {
 				throw new UploadStorageException("文件上传失败：未获取到文件地址", 503);

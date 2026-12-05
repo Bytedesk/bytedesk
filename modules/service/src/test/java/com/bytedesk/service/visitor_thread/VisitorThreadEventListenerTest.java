@@ -97,8 +97,8 @@ class VisitorThreadEventListenerTest {
         verify(threadRestService, never()).findByUid((String) null);
         verify(threadRestService).findByUid("thread-1");
         verify(visitorThreadTimeoutService).processSingleThreadTimeout(thread);
-        verify(visitorThreadTriggerService).processProactiveTriggerFromCache(validCache);
-        verify(visitorThreadTriggerService, times(1)).processProactiveTriggerFromCache(validCache);
+        // 主动触发改为按整轮批量处理：仅传递有效（uid 非空）的会话，且只调用一次
+        verify(visitorThreadTriggerService, times(1)).processProactiveTriggersFromCache(List.of(validCache));
         verify(visitorThreadTriggerService, never()).processProactiveTriggerFromCache(invalidCache);
     }
 }

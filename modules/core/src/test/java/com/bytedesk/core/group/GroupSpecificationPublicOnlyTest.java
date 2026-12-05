@@ -95,4 +95,46 @@ class GroupSpecificationPublicOnlyTest {
         verify(root, never()).join(any(String.class));
         verify(query, never()).subquery(any(Class.class));
     }
+
+    /**
+     * 按群类型过滤：type 入参大小写不敏感，必须以 GroupTypeEnum 规范名（大写）构建 equal 谓词。
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void typeFilterShouldUseNormalizedEnumName() {
+        GroupRequest request = GroupRequest.builder()
+                .orgUid("org-1")
+                .type("normal")
+                .build();
+
+        AuthService authService = mockAuth("user-1", "org-1");
+
+        Root<GroupEntity> root = mockRoot();
+        CriteriaQuery<GroupEntity> query = mockQuery();
+        CriteriaBuilder criteriaBuilder = mock(CriteriaBuilder.class);
+
+        Path<Object> deletedPath = mock(Path.class);
+        Path<Object> orgUidPath = mock(Path.class);
+        Path<Object> typePath = mock(Path.class);
+        when(root.get("deleted")).thenReturn(deletedPath);
+        when(root.get("orgUid")).thenReturn(orgUidPath);
+        when(root.get("type")).thenReturn(typePath);
+
+        Predicate deletedPredicate = mock(Predicate.class);
+        Predicate orgPredicate = mock(Predicate.class);
+        Predicate typePredicate = mock(Predicate.class);
+        Predicate combinedPredicate = mock(Predicate.class);
+
+        when(criteriaBuilder.equal(deletedPath, false)).thenReturn(deletedPredicate);
+        when(criteriaBuilder.equal(orgUidPath, "org-1")).thenReturn(orgPredicate);
+        when(criteriaBuilder.equal(typePath, "NORMAL")).thenReturn(typePredicate);
+        when(criteriaBuilder.and(any(Predicate[].class))).thenReturn(combinedPredicate);
+
+        Specification<GroupEntity> specification = GroupSpecification.search(request, authService);
+        Predicate predicate = specification.toPredicate(root, query, criteriaBuilder);
+
+        assertThat(predicate).isSameAs(combinedPredicate);
+        // 必须以规范枚举名 NORMAL（而非入参原值 normal）过滤
+        verify(criteriaBuilder).equal(typePath, "NORMAL");
+    }
 }

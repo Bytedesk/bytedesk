@@ -490,7 +490,7 @@ public abstract class BaseSpringAIService implements SpringAIService {
                 List<Message> messages = promptHelper.buildMessagesForSync(query, "", robot, messageProtobufQuery);
                 Prompt aiPrompt = promptHelper.toPrompt(messages);
                 String response = withProviderToolRuntimeContext(robot, messageProtobufQuery,
-                    () -> processPromptSync(aiPrompt, robot));
+                    () -> processPromptSync(aiPrompt, robot, messageProtobufQuery));
                 PromptResult promptResult = new PromptResult(response, aiPrompt);
 
                 // 用 StreamContent 包装同步回复
@@ -531,7 +531,7 @@ public abstract class BaseSpringAIService implements SpringAIService {
                                 messageProtobufQuery);
                         Prompt aiPrompt = promptHelper.toPrompt(messages);
                         String response = withProviderToolRuntimeContext(robot, messageProtobufQuery,
-                            () -> processPromptSync(aiPrompt, robot));
+                            () -> processPromptSync(aiPrompt, robot, messageProtobufQuery));
                         PromptResult promptResult = new PromptResult(response, aiPrompt);
 
                         RobotContent streamContent = RobotContent.builder()
@@ -575,7 +575,7 @@ public abstract class BaseSpringAIService implements SpringAIService {
                             messageProtobufQuery);
                     Prompt aiPrompt = promptHelper.toPrompt(messages);
                     String response = withProviderToolRuntimeContext(robot, messageProtobufQuery,
-                            () -> processPromptSync(aiPrompt, robot));
+                            () -> processPromptSync(aiPrompt, robot, messageProtobufQuery));
                     PromptResult promptResult = new PromptResult(response, aiPrompt);
 
                     RobotContent streamContent = RobotContent.builder()
@@ -1076,6 +1076,29 @@ public abstract class BaseSpringAIService implements SpringAIService {
 
     protected String processPromptSync(Prompt prompt, RobotProtobuf robot) {
         return processPromptSync(promptHelper != null ? promptHelper.flattenPromptText(prompt) : null, robot);
+    }
+
+    /**
+     * 带消息上下文的同步 Prompt 处理重载。
+     *
+     * <p>
+     * 默认委托给两参 {@link #processPromptSync(Prompt, RobotProtobuf)}，因此所有既有 provider 子类
+     * 行为不变。需要按访客身份构建 options（例如把 {@code visitorUid}/{@code orgUid} 写入
+     * {@code toolContext}）的 provider 可 override 本方法。
+     * </p>
+     * <p>
+     * 与 SSE 不同，同步链路是同线程调用，但 Spring AI 的 {@code ToolCallback} 需要显式的
+     * {@code toolContext}（ThreadLocal 不可替代），故由 {@link #sendSyncMessage} 把其持有的
+     * {@code messageProtobufQuery} 经此重载传入子类。
+     * </p>
+     *
+     * @param prompt               请求 prompt
+     * @param robot                机器人
+     * @param messageProtobufQuery 当前用户消息（含 thread/visitor 信息），可为 null
+     * @return 回复文本
+     */
+    protected String processPromptSync(Prompt prompt, RobotProtobuf robot, MessageProtobuf messageProtobufQuery) {
+        return processPromptSync(prompt, robot);
     }
 
     protected abstract void processPromptSse(Prompt prompt, RobotProtobuf robot, MessageProtobuf messageProtobufQuery,

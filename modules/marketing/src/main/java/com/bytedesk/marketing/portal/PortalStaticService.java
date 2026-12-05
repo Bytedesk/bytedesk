@@ -80,12 +80,14 @@ public class PortalStaticService {
 
     public void updatePortalPost(String portalUid) {
         PortalEntity entity = portalRepository.findByUid(portalUid)
-                .orElseThrow(() -> new RuntimeException("portal not found: " + portalUid));
-        if (!entity.isDeleted()) {
-            toHtmlPost(entity.getKbUid(), portalRestService.convertToResponse(entity));
-            // 同步更新 index/category/search
-            updatePortalIndex(entity.getKbUid());
+                .orElse(null);
+        if (entity == null || entity.isDeleted()) {
+            log.warn("updatePortalPost skipped, portal not found or deleted: {}", portalUid);
+            return;
         }
+        toHtmlPost(entity.getKbUid(), portalRestService.convertToResponse(entity));
+        // 同步更新 index/category/search
+        updatePortalIndex(entity.getKbUid());
     }
 
     public void updatePortalIndex(String kbUid) {
@@ -136,6 +138,9 @@ public class PortalStaticService {
             map.put("kbase", kbase);
             map.put("categories", categories);
             map.put("portals", portals);
+            // 模板与 blog 共用，补齐 blog 模板所需的变量名
+            map.put("blogs", portals);
+            map.put("sitePrefix", "/portal");
 
             String content = FreeMarkerTemplateUtils.processTemplateIntoString(template, map);
             InputStream inputStream = IOUtils.toInputStream(content, StandardCharsets.UTF_8);
@@ -162,6 +167,8 @@ public class PortalStaticService {
             map.put("category", category);
             map.put("categories", categories);
             map.put("portals", portals);
+            map.put("blogs", portals);
+            map.put("sitePrefix", "/portal");
 
             String content = FreeMarkerTemplateUtils.processTemplateIntoString(template, map);
             InputStream inputStream = IOUtils.toInputStream(content, StandardCharsets.UTF_8);
@@ -186,6 +193,8 @@ public class PortalStaticService {
             map.put("kbase", kbase);
             map.put("categories", categories);
             map.put("portal", portal);
+            map.put("blog", portal);
+            map.put("sitePrefix", "/portal");
 
             String content = FreeMarkerTemplateUtils.processTemplateIntoString(template, map);
             InputStream inputStream = IOUtils.toInputStream(content, StandardCharsets.UTF_8);
@@ -208,6 +217,7 @@ public class PortalStaticService {
             Template template = configuration.getTemplate(getTemplatePath(kbase, "search.ftl"));
             Map<String, Object> map = new HashMap<>();
             map.put("kbase", kbase);
+            map.put("sitePrefix", "/portal");
 
             String content = FreeMarkerTemplateUtils.processTemplateIntoString(template, map);
             InputStream inputStream = IOUtils.toInputStream(content, StandardCharsets.UTF_8);
@@ -225,12 +235,13 @@ public class PortalStaticService {
     }
 
     private String getTemplatePath(KbaseEntity kbase, String templateName) {
+        // portal 与 blog 共用同一套模板目录：classpath:/templates/ftl/blog/themes/{theme}/
         String theme = (kbase != null && kbase.getTheme() != null && !kbase.getTheme().isBlank())
                 ? kbase.getTheme()
                 : (kbaseProperties.resolvePortalTheme() != null && !kbaseProperties.resolvePortalTheme().isBlank()
                         ? kbaseProperties.resolvePortalTheme()
                         : "default");
-        return "/portal/themes/" + theme + "/" + templateName;
+        return "/blog/themes/" + theme + "/" + templateName;
     }
 
     private String getPortalHtmlRoot(String kbUid) {

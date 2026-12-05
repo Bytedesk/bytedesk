@@ -44,7 +44,7 @@ class SpringAIOllamaChatControllerDecisionTest {
                 emptyChatModelProvider(),
                 mock(TokenUsageHelper.class), UNREACHABLE_OLLAMA);
         controller = new SpringAIOllamaChatController(properties, service, RestClient.builder(),
-                mock(ExecutorService.class));
+                mock(ExecutorService.class), emptyObservationRegistryProvider());
         mvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
 
@@ -53,6 +53,14 @@ class SpringAIOllamaChatControllerDecisionTest {
      */
     @SuppressWarnings("unchecked")
     private static ObjectProvider<org.springframework.ai.ollama.OllamaChatModel> emptyChatModelProvider() {
+        return mock(ObjectProvider.class);
+    }
+
+    /**
+     * 不注入 ObservationRegistry，控制器内部回退到 NOOP。
+     */
+    @SuppressWarnings("unchecked")
+    private static ObjectProvider<io.micrometer.observation.ObservationRegistry> emptyObservationRegistryProvider() {
         return mock(ObjectProvider.class);
     }
 
@@ -117,7 +125,7 @@ class SpringAIOllamaChatControllerDecisionTest {
                 emptyChatModelProvider(),
                 mock(TokenUsageHelper.class), "http://127.0.0.1:11434");
         MockMvc liveMvc = MockMvcBuilders.standaloneSetup(new SpringAIOllamaChatController(properties, liveService,
-                RestClient.builder(), mock(ExecutorService.class))).build();
+                RestClient.builder(), mock(ExecutorService.class), emptyObservationRegistryProvider())).build();
 
         liveMvc.perform(get("/ollama/decision/triage").param("message",
                         "My new headphones arrived yesterday, but the left side doesn't work. Can I get my money back?"))
@@ -159,7 +167,7 @@ class SpringAIOllamaChatControllerDecisionTest {
                 emptyChatModelProvider(),
                 mock(TokenUsageHelper.class), "http://127.0.0.1:11434");
         MockMvc liveMvc = MockMvcBuilders.standaloneSetup(new SpringAIOllamaChatController(properties, liveService,
-                RestClient.builder(), mock(ExecutorService.class))).build();
+                RestClient.builder(), mock(ExecutorService.class), emptyObservationRegistryProvider())).build();
 
         liveMvc.perform(get("/ollama/decision/triage").param("message", "hello")
                         .param("model", "no-such-model:1b"))

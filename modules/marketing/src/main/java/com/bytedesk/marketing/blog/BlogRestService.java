@@ -28,6 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import com.bytedesk.core.base.BaseRestServiceWithExport;
+import com.bytedesk.core.constant.I18Consts;
+import com.bytedesk.core.exception.BusinessException;
 import com.bytedesk.core.enums.LevelEnum;
 import com.bytedesk.core.rbac.auth.AuthService;
 import com.bytedesk.core.rbac.permission.PermissionService;
@@ -117,7 +119,7 @@ public class BlogRestService extends BaseRestServiceWithExport<BlogEntity, BlogR
         }
 
         if (!StringUtils.hasText(request.getKbUid())) {
-            throw new RuntimeException("kbUid required");
+            throw new BusinessException(I18Consts.I18N_KB_UID_REQUIRED);
         }
         
         // 获取用户信息

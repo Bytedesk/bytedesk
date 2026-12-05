@@ -11,6 +11,8 @@
  */
 package com.bytedesk.core.system_config.utils;
 
+import java.util.function.Supplier;
+
 import org.jasypt.encryption.StringEncryptor;
 import org.springframework.util.StringUtils;
 
@@ -24,7 +26,7 @@ import lombok.extern.slf4j.Slf4j;
  * - 读取：ENC(...) → 解密；明文直接返回（兼容历史数据）
  *
  * StringEncryptor 实例由 starter 的 jasypt-spring-boot-starter 提供，
- * 通过 {@link PlatformSecretConfig} 在启动时注入静态持有器；
+ * 通过 {@link PlatformSecretConfig} 在启动时注入延迟解析器，首次加解密时才真正获取；
  * 未初始化（如单模块测试环境）时明文透传，不阻断主流程。
  */
 @Slf4j
@@ -36,13 +38,23 @@ public final class PlatformSecretUtils {
     /** 敏感信息回显掩码，前端回传该值时后端应保留原值不覆盖 */
     public static final String SECRET_MASK = "***";
 
-    private static volatile StringEncryptor encryptor;
+    /**
+     * 延迟解析器：不在 bean 初始化阶段固定 encryptor 实例，而是首次加解密时才从容器取。
+     * 避免与 jasyptStringEncryptor（starter 模块注册）的 bean 创建顺序耦合：
+     * 若本类 @PostConstruct 早于该 bean 定义可见，getIfAvailable() 会返回 null 且永不恢复。
+     */
+    private static volatile Supplier<StringEncryptor> encryptorSupplier;
 
     private PlatformSecretUtils() {
     }
 
-    public static void init(StringEncryptor stringEncryptor) {
-        encryptor = stringEncryptor;
+    public static void init(Supplier<StringEncryptor> supplier) {
+        encryptorSupplier = supplier;
+    }
+
+    private static StringEncryptor encryptor() {
+        Supplier<StringEncryptor> supplier = encryptorSupplier;
+        return supplier == null ? null : supplier.get();
     }
 
     public static boolean isEncrypted(String value) {
@@ -56,7 +68,7 @@ public final class PlatformSecretUtils {
         if (!StringUtils.hasText(plain) || isEncrypted(plain)) {
             return plain;
         }
-        StringEncryptor current = encryptor;
+        StringEncryptor current = encryptor();
         if (current == null) {
             log.warn("StringEncryptor 未初始化，敏感信息将以明文存储");
             return plain;
@@ -76,7 +88,7 @@ public final class PlatformSecretUtils {
         if (!isEncrypted(stored)) {
             return stored;
         }
-        StringEncryptor current = encryptor;
+        StringEncryptor current = encryptor();
         if (current == null) {
             log.error("StringEncryptor 未初始化，无法解密 ENC(...) 敏感信息");
             return stored;

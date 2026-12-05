@@ -23,13 +23,14 @@ import org.springframework.stereotype.Component;
 
 import com.bytedesk.ai.provider.baidu.SpringAIBaiduService;
 import com.bytedesk.ai.provider.aliyun.dashscope.DashscopeService;
-import com.bytedesk.ai.provider.aliyun.openai.SpringAIAliyunOpenaiService;
+import com.bytedesk.ai.provider.aliyun.openai.springai.SpringAIAliyunOpenaiService;
 import com.bytedesk.ai.provider.custom.SpringAICustomService;
 import com.bytedesk.ai.provider.deepseek.SpringAIDeepseekService;
 import com.bytedesk.ai.provider.gitee.SpringAIGiteeService;
 import com.bytedesk.ai.provider.minimax.SpringAIMinimaxService;
 import com.bytedesk.ai.provider.moonshot.SpringAIMoonshotService;
 import com.bytedesk.ai.provider.ollama.SpringAIOllamaService;
+import com.bytedesk.ai.provider.openai.SpringAIOpenaiService;
 import com.bytedesk.ai.provider.siliconflow.SpringAISiliconFlowService;
 import com.bytedesk.ai.provider.tencent.SpringAITencentService;
 import com.bytedesk.ai.provider.volcengine.SpringAIVolcengineService;
@@ -63,6 +64,9 @@ public class BaseModuleAIServiceProvider implements SpringAIServiceProvider {
     @Lazy private final Optional<SpringAIVolcengineService> springAIVolcengineService;
     @Lazy private final Optional<SpringAIMinimaxService> springAIMinimaxService;
     @Lazy private final Optional<SpringAIMoonshotService> springAIMoonshotService;
+    // openai：按供应商 apiStyle 在 Responses / Chat Completions 间成对分流（规划 2026-12-03 §3.2）。
+    // 注册前 textProvider=openai 会落到 CustomService，apiStyle=RESPONSES 被静默忽略。
+    @Lazy private final Optional<SpringAIOpenaiService> springAIOpenaiService;
     
     @Lazy private final Optional<SpringAICustomService> springAICustomService;
 
@@ -83,6 +87,7 @@ public class BaseModuleAIServiceProvider implements SpringAIServiceProvider {
         springAITencentService.ifPresent(service -> registerService(LlmProviderConstants.TENCENT, service));
         springAIVolcengineService.ifPresent(service -> registerService(LlmProviderConstants.VOLCENGINE, service));
         springAIMoonshotService.ifPresent(service -> registerService(LlmProviderConstants.MOONSHOT, service));
+        springAIOpenaiService.ifPresent(service -> registerService(LlmProviderConstants.OPENAI, service));
         
         springAICustomService.ifPresent(service -> registerService(LlmProviderConstants.CUSTOM, service));
         

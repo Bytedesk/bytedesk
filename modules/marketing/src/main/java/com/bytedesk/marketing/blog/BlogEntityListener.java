@@ -19,6 +19,7 @@ import com.bytedesk.core.config.BytedeskEventPublisher;
 import com.bytedesk.marketing.blog.event.BlogCreateEvent;
 import com.bytedesk.marketing.blog.event.BlogDeleteEvent;
 import com.bytedesk.marketing.blog.event.BlogUpdateEvent;
+import com.bytedesk.core.utils.AfterCommit;
 import com.bytedesk.core.utils.ApplicationContextHolder;
 
 import jakarta.persistence.PostPersist;
@@ -34,18 +35,21 @@ public class BlogEntityListener {
     public void onPostPersist(BlogEntity blog) {
         log.info("onPostPersist: {}", blog);
         BytedeskEventPublisher bytedeskEventPublisher = ApplicationContextHolder.getBean(BytedeskEventPublisher.class);
-        bytedeskEventPublisher.publishEvent(new BlogCreateEvent(blog));
+        // 事件由 @Async 监听器处理，需等事务提交后再发布，否则监听器按 uid 查库时数据尚不可见
+        AfterCommit.run(() -> bytedeskEventPublisher.publishEvent(new BlogCreateEvent(blog)));
     }
 
     @PostUpdate
     public void onPostUpdate(BlogEntity blog) {
         log.info("onPostUpdate: {}", blog);
         BytedeskEventPublisher bytedeskEventPublisher = ApplicationContextHolder.getBean(BytedeskEventPublisher.class);
-        if (blog.isDeleted()) {
-            bytedeskEventPublisher.publishEvent(new BlogDeleteEvent(blog));
-        } else {
-            bytedeskEventPublisher.publishEvent(new BlogUpdateEvent(blog));
-        }
+        AfterCommit.run(() -> {
+            if (blog.isDeleted()) {
+                bytedeskEventPublisher.publishEvent(new BlogDeleteEvent(blog));
+            } else {
+                bytedeskEventPublisher.publishEvent(new BlogUpdateEvent(blog));
+            }
+        });
     }
     
 }

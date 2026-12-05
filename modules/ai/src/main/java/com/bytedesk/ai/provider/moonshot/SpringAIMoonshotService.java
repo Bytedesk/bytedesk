@@ -114,18 +114,39 @@ public class SpringAIMoonshotService extends BaseSpringAIService {
     }
 
     private MoonshotChatOptions createDynamicOptions(RobotLlm llm) {
+        return createDynamicOptions(llm, null, null);
+    }
+
+    /** 带访客身份的 options 构建（规划 2026-11-25 §4.1）：visitorUid 写入 toolContext。 */
+    private MoonshotChatOptions createDynamicOptions(RobotLlm llm, RobotProtobuf robot,
+            MessageProtobuf messageProtobufQuery) {
+        MoonshotChatOptions options = createModelOnlyOptions(llm);
+        if (options == null) {
+            return null;
+        }
+        return applyRobotToolCallbacks(options, llm, robot, messageProtobufQuery);
+    }
+
+    /**
+     * 模型默认 options：仅模型参数，不含 toolCallbacks / toolContext。
+     *
+     * <p>MoonshotChatModel 对 toolCallbacks 是 runtime 与 default 合并（mergeToolCallbacks），
+     * 模型默认与 prompt 运行时各带一份会让同一工具被发送两份。工具回调与请求级 toolContext
+     * 统一只由 prompt options 随请求传入。</p>
+     */
+    private MoonshotChatOptions createModelOnlyOptions(RobotLlm llm) {
         if (llm == null || !StringUtils.hasText(llm.getTextModel())) {
             return null;
         }
         try {
             MoonshotChatOptions.Thinking thinking = createThinkingOptions(llm);
-                return applyRobotToolCallbacks(MoonshotChatOptions.builder()
+                return MoonshotChatOptions.builder()
                     .model(llm.getTextModel())
                     .temperature(normalizeTemperature(llm.getTextModel(), llm.getTemperature()))
                     .maxCompletionTokens(llm.getMaxTokens())
                     .topP(normalizeTopP(llm.getTextModel(), llm.getTopP()))
                     .thinking(thinking)
-                        .build(), llm);
+                        .build();
         } catch (Exception e) {
             log.error("Error creating Moonshot options for model {}", llm.getTextModel(), e);
             return null;
@@ -193,7 +214,8 @@ public class SpringAIMoonshotService extends BaseSpringAIService {
         }
 
         try {
-            MoonshotChatOptions options = createDynamicOptions(llm);
+            // 模型默认 options 只携带模型参数（见 createModelOnlyOptions）：工具回调与 toolContext 由 prompt options 随请求传入
+            MoonshotChatOptions options = createModelOnlyOptions(llm);
             if (options == null) {
                 log.warn("Failed to create Moonshot options, using default chat model");
                 return defaultChatModel;
@@ -281,7 +303,8 @@ public class SpringAIMoonshotService extends BaseSpringAIService {
                 I18Consts.I18N_THINKING);
 
         Prompt requestPrompt = prompt;
-        MoonshotChatOptions customOptions = createDynamicOptions(llm);
+        // SSE 异步跨线程：visitorUid 经 prompt options 的 toolContext 显式传递（规划 2026-11-25 §4.1）
+        MoonshotChatOptions customOptions = createDynamicOptions(llm, robot, messageProtobufQuery);
         if (customOptions != null) {
             requestPrompt = processPromptWithOptions(prompt, customOptions);
         }

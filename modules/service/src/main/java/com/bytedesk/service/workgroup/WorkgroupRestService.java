@@ -43,6 +43,7 @@ import com.bytedesk.service.constant.I18ServiceConsts;
 import com.bytedesk.service.workgroup_settings.WorkgroupSettingsRestService;
 import com.bytedesk.service.utils.ServiceConvertUtils;
 
+import org.hibernate.Hibernate;
 import org.modelmapper.ModelMapper;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -301,49 +302,26 @@ public class WorkgroupRestService extends BaseRestService<WorkgroupEntity, Workg
 
     // 待同步agent entity状态之后，开启缓存
     // @Cacheable(value = "workgroup", key = "#uid", unless = "#result == null")
+    @Transactional(readOnly = true)
     public Optional<WorkgroupEntity> findByUid(String uid) {
-        Optional<WorkgroupEntity> workgroupOptional = workgroupRepository.findByUid(uid);
-        // 确保从数据库加载时所有依赖属性都被初始化，防止延迟加载的问题
+        // 一次性预加载 settings 关联树与 agents，避免下方 toString() 逐个触发懒加载产生 N+1。
+        // 注意：使用 Lombok @Data 生成的 toString() 会遍历所有懒加载字段（含 draft_* 等），
+        // 每次调用会产生 40+ 条 SQL，线上曾因此产生大量日志与数据库压力。
+        Optional<WorkgroupEntity> workgroupOptional = workgroupRepository.findWithSettingsByUid(uid);
         if (workgroupOptional.isPresent()) {
             WorkgroupEntity workgroup = workgroupOptional.get();
-            // 确保settings被初始化
-            if (workgroup.getSettings() != null) {
-                workgroup.getSettings().toString(); // 触发加载
-                // 触发嵌套的settings加载
-                if (workgroup.getSettings().getRobotSettings() != null) {
-                    workgroup.getSettings().getRobotSettings().toString();
-                }
-                if (workgroup.getSettings().getMessageLeaveSettings() != null) {
-                    workgroup.getSettings().getMessageLeaveSettings().toString();
-                }
-                if (workgroup.getSettings().getServiceSettings() != null) {
-                    workgroup.getSettings().getServiceSettings().toString();
-                }
-                if (workgroup.getSettings().getQueueSettings() != null) {
-                    workgroup.getSettings().getQueueSettings().toString();
-                }
-            }
-            // 确保agents被初始化
-            if (workgroup.getAgents() != null) {
-                workgroup.getAgents().size(); // 触发加载
-                if (workgroup.getAgents().isEmpty()) {
-                    log.warn("工作组 {} 没有客服成员", workgroup.getUid());
-                }
-            } else {
-                // 如果agents为null，初始化为空列表，避免后续NPE
+            // admins 与 agents 同为 List bag，无法在同一 EntityGraph 中一起 fetch，
+            // 在此事务内单独初始化，保证调用方（含无事务的 controller）可安全读取。
+            Hibernate.initialize(workgroup.getAdmins());
+            // 兜底：确保集合非 null，避免后续 NPE
+            if (workgroup.getAgents() == null) {
                 workgroup.setAgents(new ArrayList<>());
                 log.warn("工作组 {} 的客服列表为null，已初始化为空列表", workgroup.getUid());
+            } else if (workgroup.getAgents().isEmpty()) {
+                log.warn("工作组 {} 没有客服成员", workgroup.getUid());
             }
-
-            // 确保admins被初始化
-            if (workgroup.getAdmins() != null) {
-                workgroup.getAdmins().size(); // 触发加载
-            } else {
+            if (workgroup.getAdmins() == null) {
                 workgroup.setAdmins(new ArrayList<>());
-            }
-            // 确保messageLeaveAgent被初始化
-            if (workgroup.getMessageLeaveAgent() != null) {
-                workgroup.getMessageLeaveAgent().getUid(); // 触发加载
             }
         }
         return workgroupOptional;

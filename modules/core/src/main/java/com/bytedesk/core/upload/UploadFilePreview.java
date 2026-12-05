@@ -54,6 +54,8 @@ public class UploadFilePreview {
 
 	private final UploadRestService uploadRestService;
 
+	private final UploadSecurityConfig uploadSecurityConfig;
+
 	/**
 	 * 浏览器预览文件，或放到 <img src&gt; 标签中在线展示
 	 * http://127.0.0.1:9003/file/2024/09/16/20240916144702_身份证-背面.jpg
@@ -83,7 +85,11 @@ public class UploadFilePreview {
 
 		File file = fileResource.getFile();
 		long fileLength = file.length();
-		String contentType = resolveContentType(file, request);
+		String extension = com.bytedesk.core.utils.BdUploadUtils.getFileExtension(file.getName());
+		boolean activeContent = uploadSecurityConfig.isActiveContentExtension(extension);
+		String contentType = activeContent
+			? MediaType.APPLICATION_OCTET_STREAM_VALUE
+			: resolveContentType(file, request);
 		String rangeHeader = request.getHeader(HttpHeaders.RANGE);
 
 		response.reset();
@@ -91,6 +97,14 @@ public class UploadFilePreview {
 		response.setContentType(contentType);
 		response.setHeader(HttpHeaders.ACCEPT_RANGES, "bytes");
 		response.setHeader("X-Content-Type-Options", "nosniff");
+		response.setHeader("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'");
+		if (activeContent) {
+			// 历史上传的主动内容（HTML/SVG/脚本等）一律以附件下载，禁止在应用同源内渲染
+			String encoded = URLEncoder.encode(file.getName(), "UTF-8").replace("+", "%20");
+			response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + encoded + "\"");
+		} else {
+			response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "inline");
+		}
 
 		long start = 0L;
 		long end = fileLength - 1;

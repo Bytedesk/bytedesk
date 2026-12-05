@@ -18,6 +18,7 @@ import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
@@ -33,6 +34,16 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public interface AgentRepository extends JpaRepository<AgentEntity, Long>, JpaSpecificationExecutor<AgentEntity> {
 
     Optional<AgentEntity> findByUid(String uid);
+
+    /**
+     * 按 uid 查询并一次性预加载 member.user 与 settings（含 draft queue settings），
+     * 替代 service 层逐个触发懒加载的做法，消除 N+1 查询。
+     */
+    @EntityGraph(attributePaths = { "member", "member.user", "settings", "settings.queueSettings",
+            "settings.draftQueueSettings", "settings.serviceSettings", "settings.draftServiceSettings",
+            "settings.triggerSettings", "settings.draftTriggerSettings",
+            "settings.messageLeaveSettings", "settings.draftMessageLeaveSettings" })
+    Optional<AgentEntity> findWithSettingsByUid(String uid);
 
     @Query("select a.uid as uid, a.member.user.uid as userUid from AgentEntity a "
             + "where a.orgUid = :orgUid and a.member.orgUid = :orgUid and a.uid in :uids")

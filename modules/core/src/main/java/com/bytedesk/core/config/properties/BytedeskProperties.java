@@ -628,10 +628,13 @@ public class BytedeskProperties implements EnvironmentAware {
         private Oss oss = new Oss();
         private Sms sms = new Sms();
 
+        /** 阿里云 OSS 配置（bytedesk.aliyun.oss.*）；上传路由仅在 bytedesk.storage.provider=aliyun 时使用（企业版功能） */
         @Getter
     @Setter
         public static class Oss {
+            /** OSS 服务地址，如 https://oss-cn-shenzhen.aliyuncs.com */
             private String endpoint;
+            /** 对象访问域名（自定义域名/CDN 或默认域名），留空时按默认域名拼接 */
             private String baseUrl;
             private String bucketName;
         }
@@ -644,20 +647,27 @@ public class BytedeskProperties implements EnvironmentAware {
         }
     }
 
+    /**
+     * 腾讯云 COS 配置（bytedesk.tencent.*）。密钥与短信/邮件等腾讯云服务共用，
+     * 上传路由仅在 bytedesk.storage.provider=tencent 时使用（企业版功能）。
+     */
     @Getter
     @Setter
     public static class Tencent {
-        private String appId;
-        private String secretId;
-        private String secretKey;
+        private String appId = "";
+        private String secretId = "";
+        private String secretKey = "";
         private Bucket bucket = new Bucket();
 
         @Getter
         @Setter
         public static class Bucket {
-            private String location;
-            private String name;
-            private String domain;
+            /** 存储桶所属地域，如 ap-shanghai / ap-guangzhou */
+            private String location = "ap-shanghai";
+            /** 存储桶名称，格式 BucketName-APPID，如 bytedesk-1250000000 */
+            private String name = "";
+            /** 访问域名（自定义域名或默认域名），如 https://bytedesk-1250000000.cos.ap-shanghai.myqcloud.com */
+            private String domain = "";
         }
     }
 
@@ -677,11 +687,13 @@ public class BytedeskProperties implements EnvironmentAware {
      *
      * provider=local（默认）：本地磁盘存储
      * provider=s3：启用 S3 兼容后端（MinIO / RustFS / AWS S3 / 阿里云 OSS / 腾讯云 COS 等）
+     * provider=tencent：腾讯云 COS 原生 SDK（企业版 enterprise/core，密钥读 bytedesk.tencent.*）
+     * provider=aliyun：阿里云 OSS 原生 SDK（企业版 enterprise/core，密钥读 bytedesk.aliyun.*）
      */
     @Getter
     @Setter
     public static class Storage {
-        /** local | s3，s3 = 任意 S3 兼容后端 */
+        /** local | s3 | tencent | aliyun，s3 = 任意 S3 兼容后端 */
         private String provider = "local";
         private String endpoint = "http://127.0.0.1:19000";
         private String accessKey;
@@ -829,22 +841,47 @@ public class BytedeskProperties implements EnvironmentAware {
         return kbase.getApiUrl();
     }
 
-    // ==================== S3 兼容对象存储统一判定 ====================
+    // ==================== 对象存储统一判定 ====================
 
     /** storage.provider 取值：s3（任意 S3 兼容后端） */
     private static final String PROVIDER_S3 = "s3";
+    /** storage.provider 取值：tencent（腾讯云 COS，企业版 enterprise/core 实现） */
+    private static final String PROVIDER_TENCENT = "tencent";
+    /** storage.provider 取值：aliyun（阿里云 OSS，企业版 enterprise/core 实现） */
+    private static final String PROVIDER_ALIYUN = "aliyun";
 
     /** S3 兼容存储仅在 bytedesk.storage.provider=s3 时启用 */
     public boolean isS3StorageEnabled() {
         return PROVIDER_S3.equalsIgnoreCase(storage.getProvider());
     }
 
+    /** 腾讯云 COS 仅在 bytedesk.storage.provider=tencent 时启用（社区版无实现时回落本地磁盘存储） */
+    public boolean isTencentStorageEnabled() {
+        return PROVIDER_TENCENT.equalsIgnoreCase(storage.getProvider());
+    }
+
+    /** 阿里云 OSS 仅在 bytedesk.storage.provider=aliyun 时启用（社区版无实现时回落本地磁盘存储） */
+    public boolean isAliyunStorageEnabled() {
+        return PROVIDER_ALIYUN.equalsIgnoreCase(storage.getProvider());
+    }
+
+    /** 是否启用了任意对象存储 provider（s3 / tencent / aliyun） */
+    public boolean isObjectStorageEnabled() {
+        return isS3StorageEnabled() || isTencentStorageEnabled() || isAliyunStorageEnabled();
+    }
+
     /** 当前存储 provider 描述，用于日志 */
     public String getStorageProviderName() {
-        if (!isS3StorageEnabled()) {
-            return "local";
+        if (isS3StorageEnabled()) {
+            return PROVIDER_S3;
         }
-        return "s3";
+        if (isTencentStorageEnabled()) {
+            return PROVIDER_TENCENT;
+        }
+        if (isAliyunStorageEnabled()) {
+            return PROVIDER_ALIYUN;
+        }
+        return "local";
     }
 
     // Computed values must not be JavaBean properties: relaxed environment binding also matches them.
@@ -891,6 +928,86 @@ public class BytedeskProperties implements EnvironmentAware {
 
     public Storage getStorage() {
         return storage;
+    }
+
+    // ==================== 腾讯云 COS 运行时取值 ====================
+
+    // Computed values must not be JavaBean properties: relaxed environment binding also matches them.
+    public String resolveTencentSecretId() {
+        return tencent.getSecretId();
+    }
+
+    public String resolveTencentSecretKey() {
+        return tencent.getSecretKey();
+    }
+
+    public String resolveTencentBucketName() {
+        return tencent.getBucket().getName();
+    }
+
+    public String resolveTencentBucketLocation() {
+        return tencent.getBucket().getLocation();
+    }
+
+    /** 访问域名，末尾不带 '/'；未配置时返回 null（调用方回落 COS 默认域名） */
+    public String resolveTencentBucketDomain() {
+        String domain = tencent.getBucket().getDomain();
+        if (!StringUtils.hasText(domain)) {
+            return null;
+        }
+        String trimmed = domain.trim();
+        while (trimmed.endsWith("/")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        return trimmed;
+    }
+
+    /** 腾讯云 COS 凭据是否已完整配置（provider=tencent 时缺任一项即视为未就绪） */
+    public boolean isTencentCosConfigured() {
+        return StringUtils.hasText(tencent.getSecretId())
+                && StringUtils.hasText(tencent.getSecretKey())
+                && StringUtils.hasText(tencent.getBucket().getName());
+    }
+
+    // ==================== 阿里云 OSS 运行时取值 ====================
+
+    // Computed values must not be JavaBean properties: relaxed environment binding also matches them.
+    public String resolveAliyunAccessKeyId() {
+        return aliyun.getAccessKeyId();
+    }
+
+    public String resolveAliyunAccessKeySecret() {
+        return aliyun.getAccessKeySecret();
+    }
+
+    /** OSS 服务地址，如 https://oss-cn-shenzhen.aliyuncs.com */
+    public String resolveAliyunOssEndpoint() {
+        return aliyun.getOss().getEndpoint();
+    }
+
+    public String resolveAliyunOssBucketName() {
+        return aliyun.getOss().getBucketName();
+    }
+
+    /** 对象访问域名，末尾不带 '/'；未配置时返回 null（调用方回落 OSS 默认域名） */
+    public String resolveAliyunOssBaseUrl() {
+        String baseUrl = aliyun.getOss().getBaseUrl();
+        if (!StringUtils.hasText(baseUrl)) {
+            return null;
+        }
+        String trimmed = baseUrl.trim();
+        while (trimmed.endsWith("/")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        return trimmed;
+    }
+
+    /** 阿里云 OSS 凭据是否已完整配置（provider=aliyun 时缺任一项即视为未就绪） */
+    public boolean isAliyunOssConfigured() {
+        return StringUtils.hasText(aliyun.getAccessKeyId())
+                && StringUtils.hasText(aliyun.getAccessKeySecret())
+                && StringUtils.hasText(aliyun.getOss().getBucketName())
+                && StringUtils.hasText(aliyun.getOss().getEndpoint());
     }
 
     /**

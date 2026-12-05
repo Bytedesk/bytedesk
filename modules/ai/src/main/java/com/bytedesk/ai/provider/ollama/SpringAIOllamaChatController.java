@@ -17,6 +17,7 @@ package com.bytedesk.ai.provider.ollama;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 
@@ -56,6 +57,7 @@ import com.bytedesk.ai.utils.output.ActorsFilms;
 import com.bytedesk.core.config.properties.BytedeskProperties;
 import com.bytedesk.core.utils.JsonResult;
 
+import io.micrometer.observation.ObservationRegistry;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -82,6 +84,27 @@ public class SpringAIOllamaChatController {
 
     @Qualifier("virtualAsyncExecutor")
     private final ExecutorService executorService;
+
+    /**
+     * 调试端点按请求动态构建 ChatModel，须显式传入 registry 才能在 ChatModel 层产生 span。
+     * 通过 ObjectProvider 可选注入，registry 不可用时回退到 NOOP（与 SpringAIOllamaService 一致）。
+     */
+    private final ObjectProvider<ObservationRegistry> observationRegistryProvider;
+
+    private ObservationRegistry getObservationRegistry() {
+        return observationRegistryProvider.getIfAvailable(() -> ObservationRegistry.NOOP);
+    }
+
+    /**
+     * 构建带 registry 的临时 OllamaChatModel（端点按请求 baseUrl/model 动态创建）。
+     */
+    private OllamaChatModel buildChatModel(OllamaApi ollamaApi, OllamaChatOptions options) {
+        return OllamaChatModel.builder()
+                .ollamaApi(ollamaApi)
+                .options(options)
+                .observationRegistry(getObservationRegistry())
+                .build();
+    }
 
     /**
      * https://ollama.com/library/laya
@@ -336,7 +359,7 @@ public class SpringAIOllamaChatController {
 
         OllamaApi ollamaApi = OllamaApi.builder().baseUrl(request.getBaseUrl()).build();
         OllamaChatOptions options = OllamaChatOptions.builder().model(request.getModel()).build();
-        OllamaChatModel model = OllamaChatModel.builder().ollamaApi(ollamaApi).options(options).build();
+        OllamaChatModel model = buildChatModel(ollamaApi, options);
         if (model == null) {
             return ResponseEntity.ok(JsonResult.error("Ollama service is not available"));
         }
@@ -381,7 +404,7 @@ public class SpringAIOllamaChatController {
 
         OllamaApi ollamaApi = OllamaApi.builder().baseUrl(request.getBaseUrl()).build();
         OllamaChatOptions options = OllamaChatOptions.builder().model(request.getModel()).build();
-        OllamaChatModel model = OllamaChatModel.builder().ollamaApi(ollamaApi).options(options).build();
+        OllamaChatModel model = buildChatModel(ollamaApi, options);
         if (model == null) {
             return ResponseEntity.ok(JsonResult.error("Ollama service is not available"));
         }
@@ -403,7 +426,7 @@ public class SpringAIOllamaChatController {
         // 
         OllamaApi ollamaApi = OllamaApi.builder().baseUrl(request.getBaseUrl()).build();
         OllamaChatOptions options = OllamaChatOptions.builder().model(request.getModel()).build();
-        OllamaChatModel model = OllamaChatModel.builder().ollamaApi(ollamaApi).options(options).build();
+        OllamaChatModel model = buildChatModel(ollamaApi, options);
         if (model == null) {
             return ResponseEntity.ok(JsonResult.error("Ollama service is not available"));
         }
@@ -429,7 +452,7 @@ public class SpringAIOllamaChatController {
         // 
         OllamaApi ollamaApi = OllamaApi.builder().baseUrl(request.getBaseUrl()).build();
         OllamaChatOptions options = OllamaChatOptions.builder().model(request.getModel()).build();
-        OllamaChatModel model = OllamaChatModel.builder().ollamaApi(ollamaApi).options(options).build();
+        OllamaChatModel model = buildChatModel(ollamaApi, options);
         if (model != null) {
             return model.stream(prompt);
         } else {
@@ -491,7 +514,7 @@ public class SpringAIOllamaChatController {
 
         OllamaApi ollamaApi = OllamaApi.builder().baseUrl(request.getBaseUrl()).build();
         OllamaChatOptions options = OllamaChatOptions.builder().model(request.getModel()).build();
-        OllamaChatModel model = OllamaChatModel.builder().ollamaApi(ollamaApi).options(options).build();
+        OllamaChatModel model = buildChatModel(ollamaApi, options);
         if (model == null) {
             return ResponseEntity.ok(JsonResult.error("Ollama service is not available"));
         }

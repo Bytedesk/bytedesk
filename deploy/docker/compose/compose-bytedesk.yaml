@@ -1,7 +1,7 @@
 # Bytedesk 应用服务（bytedesk 镜像）
 # 启动方式：./start.sh all（默认）或 ./start.sh bytedesk ...，也可单独（在 deploy/docker 目录）：docker compose --env-file .env -f compose/compose-bytedesk.yaml up -d
 # 说明：
-# - 数据库/MQ 连接参数默认为 mysql + artemis；使用其他组合时由 start.sh 按关键字自动注入
+# - 数据库/MQ 连接参数默认为 postgresql + artemis；使用其他组合时由 start.sh 按关键字自动注入
 #   （写入 .env.app），或在 .env / 环境变量中显式配置 SPRING_DATASOURCE_* / BYTEDESK_MQ_TYPE 等
 # - 本文件不声明对中间件的 depends_on，启动顺序由 start.sh 保证（先中间件后应用）
 services:
@@ -18,11 +18,12 @@ services:
       BYTEDESK_DEBUG: "false"
       BYTEDESK_LICENSE_KEY: ${BYTEDESK_LICENSE_KEY:-}
       # ===============================
-      # Database config（默认 MySQL；切换数据库由 start.sh 注入或 .env 显式配置）
+      # Database config（默认 PostgreSQL；切换数据库由 start.sh 注入或 .env 显式配置）
       # ===============================
-      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-jdbc:mysql://bytedesk-mysql:${MYSQL_PORT:-3306}/${MYSQL_DATABASE:-bytedesk}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=GMT%2B8&nullCatalogMeansCurrent=true}
-      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:-${MYSQL_ROOT_USER:-root}}
-      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-${MYSQL_ROOT_PASSWORD}}
+      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-jdbc:postgresql://bytedesk-postgresql:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-bytedesk}}
+      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:-${POSTGRES_USER:-postgres}}
+      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-${POSTGRES_PASSWORD}}
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: ${SPRING_DATASOURCE_DRIVER_CLASS_NAME:-org.postgresql.Driver}
       # ===============================
       # Message queue config（默认 Artemis；切换 MQ 由 start.sh 注入或 .env 显式配置）
       # ===============================
@@ -200,7 +201,8 @@ services:
       BYTEDESK_UPLOAD_SECURITY_ENABLE_VIRUS_SCAN: "false"
       # ===============================
       # S3-compatible object storage config（MinIO / RustFS / AWS S3 / OSS / COS）
-      # 默认 local 使用本地存储；设 BYTEDESK_STORAGE_PROVIDER=s3 启用对象存储
+      # 默认 local 使用本地存储；可设 BYTEDESK_STORAGE_PROVIDER=s3/tencent/aliyun 启用对象存储，
+      # 云厂商密钥分别见下方 BYTEDESK_TENCENT_* / BYTEDESK_ALIYUN_* 环境变量
       # RustFS 部署：./start.sh all rustfs，并设 BYTEDESK_STORAGE_PROVIDER=s3 + ENDPOINT=http://bytedesk-rustfs:9000
       # ===============================
       BYTEDESK_STORAGE_PROVIDER: ${BYTEDESK_STORAGE_PROVIDER:-local}
@@ -361,15 +363,28 @@ services:
       MANAGEMENT_SERVER_PORT: -1
       MANAGEMENT_ENDPOINTS_WEB_BASE_PATH: '/management'
       SPRING_SECURITY_BASIC_ENABLED: "true"
-      MANAGEMENT_TRACING_ENABLED: "false"
-      MANAGEMENT_ZIPKIN_TRACING_ENABLED: "false"
-      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://127.0.0.1:19411/api/v2/spans
-      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: 0.0
+      # Tracing / OTel：保持原默认值（全部关闭），但改为可由 .env / 环境变量覆盖（规划 2026-11-30 §3.2）。
+      # 注意：restart.sh 等价 docker restart，不会应用新环境变量；修改后需 ./start.sh 重建应用容器。
+      MANAGEMENT_TRACING_ENABLED: ${MANAGEMENT_TRACING_ENABLED:-false}
+      MANAGEMENT_ZIPKIN_TRACING_ENABLED: ${MANAGEMENT_ZIPKIN_TRACING_ENABLED:-false}
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: ${MANAGEMENT_ZIPKIN_TRACING_ENDPOINT:-http://127.0.0.1:19411/api/v2/spans}
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: ${MANAGEMENT_TRACING_SAMPLING_PROBABILITY:-0.0}
       # OpenTelemetry / OTLP 默认关闭：starter-opentelemetry 附带的 OtlpMeterRegistry 默认向
       # http://localhost:4318/v1/metrics 推指标，未部署 OTLP 后端时会刷连接拒绝告警；
       # 需要时设为 "true" 开启（OTel 模式还需 SPRING_AUTOCONFIGURE_EXCLUDE 排除 Brave，见 docs）
-      MANAGEMENT_OPENTELEMETRY_ENABLED: "false"
-      MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED: "false"
+      MANAGEMENT_OPENTELEMETRY_ENABLED: ${MANAGEMENT_OPENTELEMETRY_ENABLED:-false}
+      MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED: ${MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED:-false}
+      # Langfuse 直连（规划 2026-11-30 §3.1）：单 exporter 直连，traces 信号专用完整 URL，不能用 gRPC。
+      # 仅在 BYTEDESK_LANGFUSE_ENABLED=true 且下列 OTel 导出项显式开启时上报；默认全部关闭。
+      # 应用容器访问自托管栈用 Compose 服务名；宿主机源码运行改为 http://127.0.0.1:13010/...
+      MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: ${MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT:-http://langfuse-web:3000/api/public/otel/v1/traces}
+      MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_TRANSPORT: ${MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_TRANSPORT:-http}
+      # Basic 认证 = base64(public_key:secret_key)，由 Langfuse 项目设置获取；勿提交到仓库
+      MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_HEADERS_AUTHORIZATION: ${LANGFUSE_OTLP_AUTHORIZATION_HEADER:-}
+      MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_HEADERS_X_LANGFUSE_INGESTION_VERSION: ${LANGFUSE_OTLP_INGESTION_VERSION:-4}
+      # Spring 属性开关（见 application.properties）：默认均关闭；content-enabled 仅在 enabled 时生效
+      BYTEDESK_LANGFUSE_ENABLED: ${BYTEDESK_LANGFUSE_ENABLED:-false}
+      BYTEDESK_LANGFUSE_CONTENT_ENABLED: ${BYTEDESK_LANGFUSE_CONTENT_ENABLED:-false}
       # ===============================
       # Spring Boot Admin Client (bytedesk-monitor)
       # Uncomment to register this instance with a monitor server. 取消注释以注册到监控服务端。
@@ -560,8 +575,8 @@ services:
       WECHAT_PAY_ENABLED: "false"
       WECHAT_PAY_CERTPATH: ''
       # Aliyun AccessKey / 阿里云访问密钥（短信与 OSS 共用），获取 https://ram.console.aliyun.com/profile/access-keys
+      # OSS 统一上传与 ASR 本地音频转存均由 BYTEDESK_STORAGE_PROVIDER 选择 provider
       # 2026-11 统一 bytedesk.aliyun.* 前缀后环境变量同步改为 BYTEDESK_ALIYUN_* 命名
-      BYTEDESK_ALIYUN_ENABLED: ${BYTEDESK_ALIYUN_ENABLED:-false}
       BYTEDESK_ALIYUN_REGION_ID: ${BYTEDESK_ALIYUN_REGION_ID:-cn-hangzhou}
       BYTEDESK_ALIYUN_ACCESS_KEY_ID: ${BYTEDESK_ALIYUN_ACCESS_KEY_ID:-}
       BYTEDESK_ALIYUN_ACCESS_KEY_SECRET: ${BYTEDESK_ALIYUN_ACCESS_KEY_SECRET:-}
@@ -574,6 +589,13 @@ services:
       BYTEDESK_ALIYUN_SMS_DOMAIN: dysmsapi.aliyuncs.com
       BYTEDESK_ALIYUN_SMS_VERSION: "2017-05-25"
       BYTEDESK_ALIYUN_SMS_ACTION: SendSms
+      # Tencent COS / 腾讯云 COS（企业版）：设 BYTEDESK_STORAGE_PROVIDER=tencent 启用，密钥在此配置
+      # 文档 https://cloud.tencent.com/document/product/436/10199
+      BYTEDESK_TENCENT_SECRET_ID: ${BYTEDESK_TENCENT_SECRET_ID:-}
+      BYTEDESK_TENCENT_SECRET_KEY: ${BYTEDESK_TENCENT_SECRET_KEY:-}
+      BYTEDESK_TENCENT_BUCKET_NAME: ${BYTEDESK_TENCENT_BUCKET_NAME:-}
+      BYTEDESK_TENCENT_BUCKET_LOCATION: ${BYTEDESK_TENCENT_BUCKET_LOCATION:-ap-shanghai}
+      BYTEDESK_TENCENT_BUCKET_DOMAIN: ${BYTEDESK_TENCENT_BUCKET_DOMAIN:-}
       SPRINGDOC_SHOW_ACTUATOR: "false"
       SPRINGDOC_SWAGGER_UI_ENABLED: "false"
       SPRINGDOC_SWAGGER_UI_PATH: /index.html

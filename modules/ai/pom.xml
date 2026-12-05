@@ -23,13 +23,19 @@
 		<okhttp.version>4.12.0</okhttp.version>
 		<!-- <selenium.version>4.30.0</selenium.version> -->
 		<!-- <ai.djl.version>0.32.0</ai.djl.version> -->
-		<zai-sdk.version>0.3.5</zai-sdk.version>
 		<elasticsearch.version>9.4.2</elasticsearch.version>
 		<!-- https://github.com/volcengine/ark-runtime-java -->
-		<ark-runtime.version>0.17.0</ark-runtime.version>
+		<ark-runtime.version>0.20.0</ark-runtime.version>
 	</properties>
 
 	<dependencies>
+
+		<!-- Match the OkHttp version used by modules/core. -->
+		<dependency>
+			<groupId>com.squareup.okhttp3</groupId>
+			<artifactId>okhttp-jvm</artifactId>
+			<version>5.3.2</version>
+		</dependency>
 
 		<!-- https://mvnrepository.com/artifact/org.springframework.ai/spring-ai-autoconfigure-retry -->
 		<dependency>
@@ -127,7 +133,7 @@
 			<version>${spring-ai.version}</version>
 		</dependency>
 
-		<!-- ZhipuAI now uses in-repo ai.z.openapi integration instead of Spring AI starter -->
+		<!-- ZhipuAI now calls the REST API directly (RestClient); the z-ai SDK was removed in the 2026-12-02 REST plan -->
 
 		<!-- https://docs.spring.io/spring-ai/reference/api/chat/vertexai-gemini-chat.html -->
 		<!-- https://mvnrepository.com/artifact/org.springframework.ai/spring-ai-starter-model-vertex-ai-gemini -->
@@ -199,6 +205,14 @@
 			<scope>provided</scope>
 		</dependency>
 
+		<!-- DeepSeek TTS WebSocket 桥接需要 spring-websocket；core 以 provided 声明不会传递，
+		     这里同样用 provided，运行时由 starter 提供（与 modules/core、enterprise/ai 一致） -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-websocket</artifactId>
+			<scope>provided</scope>
+		</dependency>
+
 		<dependency>
 			<groupId>com.bytedesk</groupId>
 			<artifactId>bytedesk-module-kbase</artifactId>
@@ -235,16 +249,6 @@
 					<artifactId>slf4j-simple</artifactId>
 				</exclusion>
 			</exclusions>
-		</dependency>
-
-		<!-- https://github.com/zai-org/z-ai-sdk-java -->
-		<!-- https://github.com/pengjinning/z-ai-sdk-java -->
-		<!-- https://docs.bigmodel.cn/cn/guide/models/text/glm-5.3 -->
-		<!-- https://mvnrepository.com/artifact/ai.z.openapi/zai-sdk -->
-		<dependency>
-			<groupId>ai.z.openapi</groupId>
-			<artifactId>zai-sdk</artifactId>
-			<version>${zai-sdk.version}</version>
 		</dependency>
 
 		<!-- 火山引擎方舟官方 SDK（2026-11 迁移自 OpenAI 兼容客户端）
@@ -303,6 +307,17 @@
 			<scope>test</scope>
 		</dependency>
 
+		<!-- OpenAI Responses API 走官方 SDK/OkHttp（非 RestClient），测试需用 OkHttp MockWebServer
+		     拦截真实序列化后的请求。版本必须与 modules/core 传递引入的 okhttp-jvm 5.3.2 对齐
+		     （4.x 的 mockwebserver 链接 OkHttp 4 内部类，与 5.x 混用会 NoSuchMethodError）；
+		     mockwebserver3 5.x 仅实现 Closeable，不耦合 junit4 -->
+		<dependency>
+			<groupId>com.squareup.okhttp3</groupId>
+			<artifactId>mockwebserver3</artifactId>
+			<version>5.3.2</version>
+			<scope>test</scope>
+		</dependency>
+
 		<!-- 添加Spring AI Chat Observation依赖 -->
 		<!--
 		https://mvnrepository.com/artifact/org.springframework.ai/spring-ai-autoconfigure-model-chat-observation -->
@@ -317,9 +332,6 @@
 			<groupId>io.micrometer</groupId>
 			<artifactId>micrometer-observation</artifactId>
 		</dependency> -->
-
-		<!-- Observability：micrometer-tracing-bridge-brave / zipkin-reporter-brave
-			已上移至 starter 的 spring-boot-starter-zipkin（Boot 4.1 专用 starter，含自动配置模块） -->
 
 		<!-- 分词、词频分析  -->
 		<!-- https://mvnrepository.com/artifact/org.ansj/ansj_seg -->

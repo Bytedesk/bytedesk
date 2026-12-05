@@ -19,6 +19,7 @@ import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
@@ -28,6 +29,30 @@ import com.bytedesk.service.agent.AgentEntity;
 public interface WorkgroupRepository extends JpaRepository<WorkgroupEntity, Long>, JpaSpecificationExecutor<WorkgroupEntity> {
 
     Optional<WorkgroupEntity> findByUid(String uid);
+
+    /**
+     * 按 uid 查询并一次性预加载运行时所需的全部 settings 关联（published + draft）及 agents。
+     * 替代原先在 service 层通过 toString() 逐个触发懒加载的做法（每次 40+ 条 SQL），消除 N+1 查询。
+     * 注意：admins 与 agents 均为 List（bag），Hibernate 不允许在同一查询中同时 fetch 多个 bag
+     * （MultipleBagFetchException），因此 admins 在 service 层单独初始化。
+     */
+    @EntityGraph(attributePaths = { "settings",
+            "settings.serviceSettings", "settings.draftServiceSettings",
+            "settings.triggerSettings", "settings.draftTriggerSettings",
+            "settings.queueSettings", "settings.draftQueueSettings",
+            "settings.messageLeaveSettings", "settings.draftMessageLeaveSettings",
+            "settings.robotSettings", "settings.draftRobotSettings",
+            "settings.autoReplySettings", "settings.draftAutoReplySettings",
+            "settings.worktimeSettings", "settings.draftWorktimeSettings",
+            "settings.robotToAgentSettings", "settings.draftRobotToAgentSettings",
+            "settings.webrtcSettings", "settings.draftWebrtcSettings",
+            "settings.inviteSettings", "settings.draftInviteSettings",
+            "settings.intentionSettings", "settings.draftIntentionSettings",
+            "settings.emotionSettings", "settings.draftEmotionSettings",
+            "settings.summarySettings", "settings.draftSummarySettings",
+            "settings.autoResolvedSettings", "settings.draftAutoResolvedSettings",
+            "agents", "messageLeaveAgent" })
+    Optional<WorkgroupEntity> findWithSettingsByUid(String uid);
 
     boolean existsByUid(String uid);
 

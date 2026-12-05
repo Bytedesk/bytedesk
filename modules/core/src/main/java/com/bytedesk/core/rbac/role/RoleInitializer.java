@@ -140,6 +140,11 @@ public class RoleInitializer {
         authorityValuesToCreate.add(RoleAuthorityRules.JOBTITLE_UPDATE);
         authorityValuesToCreate.add(RoleAuthorityRules.JOBTITLE_DELETE);
 
+        // 登录/改密审计日志权限（仅超级管理员）：authority 必须落库，
+        // 超级管理员的 grantAllAuthoritiesForSuperUser 才能命中 LOGIN_LOG_READ / EXPORT
+        authorityValuesToCreate.add(RoleAuthorityRules.LOGIN_LOG_READ);
+        authorityValuesToCreate.add(RoleAuthorityRules.LOGIN_LOG_EXPORT);
+
         // 确保 ROLE_USER 默认权限对应的 authority 全部存在（后续绑定时才能 findByValue 命中）
         // 这里会包含 USER/MESSAGE/THREAD/TICKET 等基础权限，避免在上面重复 add。
         authorityValuesToCreate.addAll(RoleAuthorityRules.DEFAULT_ROLE_USER_AUTHORITY_VALUES);

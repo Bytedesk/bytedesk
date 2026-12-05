@@ -111,6 +111,36 @@ public class AuthService {
     }
 
     /**
+     * 当前登录用户是否为超级管理员（superUser / ROLE_SUPER），不含组织管理员（ROLE_ADMIN）。
+     * 用于平台级操作（如平台级 IP 黑名单管理）的服务端授权，避免普通组织管理员借全局化影响整站。
+     * 角色别名机制（UserConvertUtils.addRoleAliasAuthorities）会同时授予 ROLE_SUPER/SUPER 两种形式，这里两种都识别。
+     */
+    public boolean isSuperUser() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null) {
+            return false;
+        }
+        Object principal = authentication.getPrincipal();
+        if (principal instanceof UserDetailsImpl userDetails
+                && Boolean.TRUE.equals(userDetails.getSuperUser())) {
+            return true;
+        }
+        for (GrantedAuthority authority : authentication.getAuthorities()) {
+            if (authority == null || !StringUtils.hasText(authority.getAuthority())) {
+                continue;
+            }
+            switch (authority.getAuthority()) {
+                case "ROLE_SUPER":
+                case "SUPER":
+                    return true;
+                default:
+                    break;
+            }
+        }
+        return false;
+    }
+
+    /**
      * 当前登录用户是否为组织管理员（ROLE_ADMIN）或超级管理员（superUser / ROLE_SUPER）。
      * 用于成员管理等"仅管理员可操作他人"接口的收缩判断，与前端 access.canAdmin() 逻辑对齐。
      * 注意：角色别名机制（UserConvertUtils.addRoleAliasAuthorities）会同时授予

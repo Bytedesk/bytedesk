@@ -68,7 +68,7 @@ FREESWITCH_BAIDU_MRCP_SERVER_HOST=bytedesk-mrcp
 
 - 旧版：db/mq 连接参数写在 compose-db-*/compose-app-mq-* overlay 文件中
 - 新版：`start.sh` 按关键字自动注入并写入 `.env.app`（自动生成、勿手工编辑）；`.env` 显式配置优先级更高
-- 单独 `docker compose --env-file .env -f compose/compose-bytedesk.yaml up -d`（不经 start.sh，在 deploy/docker 目录执行）时应用按 mysql/artemis 默认值连接；其他数据库请通过 `--env-file .env --env-file .env.app` 或环境变量提供连接参数
+- 单独 `docker compose --env-file .env -f compose/compose-bytedesk.yaml up -d`（不经 start.sh，在 deploy/docker 目录执行）时应用按 postgresql/artemis 默认值连接；其他数据库请通过 `--env-file .env --env-file .env.app` 或环境变量提供连接参数
 
 ## 升级步骤
 

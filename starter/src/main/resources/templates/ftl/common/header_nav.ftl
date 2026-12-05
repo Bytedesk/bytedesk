@@ -33,6 +33,7 @@
 			<#assign privateDeployUrl = docBaseUrl + 'docs/category/private-deployment'>
 			<#assign helpCenterUrl = 'https://www.weiyuai.cn/helpcenter/df_org_uid_df_kb_hc_uid/index.html'>
 			<#assign aiAgentDemoUrl = 'https://www.weiyuai.cn/demos/'>
+			<#assign catDemoUrl = 'https://www.weiyuai.cn/catdemo/'>
 			<#assign openBudyUrl = 'https://www.weiyuai.cn/openbudy/'>
 			<#assign visitorDemoUrl = 'https://www.weiyuai.cn/reactdemo/'>
 			<#assign githubUrl = 'https://github.com/Bytedesk/bytedesk'>
@@ -82,6 +83,7 @@
 
 				<li class="nav-item dropdown"><a class="nav-link" href="${visitorDemoUrl}" target="_blank"><@t key="nav.visitor.demo">访客对接演示</@t></a></li>
 				<li class="nav-item dropdown"><a class="nav-link" href="${aiAgentDemoUrl}" target="_blank"><@t key="nav.aiagent.demo">Agent客服演示</@t></a></li>
+				<li class="nav-item dropdown"><a class="nav-link" href="${catDemoUrl}" target="_blank"><@t key="nav.cat.demo">二次元客服演示</@t></a></li>
 
 				<!-- Nav item: More -->
 				<li class="nav-item dropdown">

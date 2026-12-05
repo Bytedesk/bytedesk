@@ -53,10 +53,10 @@ public class UploadSecurityLogger {
         
         log.info("文件上传成功 - {} 上传文件: 原始名称[{}], 存储名称[{}], 大小[{}], 类型[{}], IP[{}], UA[{}], URL[{}]",
             userInfo,
-            file.getOriginalFilename(),
+            originalName(file),
             request.getFileName(),
-            formatFileSize(file.getSize()),
-            file.getContentType(),
+            formatFileSize(file == null ? 0 : file.getSize()),
+            contentType(file),
             clientIp,
             userAgent,
             fileUrl
@@ -81,9 +81,9 @@ public class UploadSecurityLogger {
         
         log.warn("文件上传失败 - {} 上传文件: 原始名称[{}], 大小[{}], 类型[{}], IP[{}], UA[{}], 错误原因[{}]",
             userInfo,
-            file.getOriginalFilename(),
-            formatFileSize(file.getSize()),
-            file.getContentType(),
+            originalName(file),
+            formatFileSize(file == null ? 0 : file.getSize()),
+            contentType(file),
             clientIp,
             userAgent,
             errorMessage
@@ -105,9 +105,9 @@ public class UploadSecurityLogger {
         log.error("检测到安全威胁 - {} 尝试上传恶意文件: 威胁类型[{}], 文件名[{}], 大小[{}], 类型[{}], IP[{}], UA[{}], 描述[{}]",
             userInfo,
             threatType,
-            file.getOriginalFilename(),
-            formatFileSize(file.getSize()),
-            file.getContentType(),
+            originalName(file),
+            formatFileSize(file == null ? 0 : file.getSize()),
+            contentType(file),
             clientIp,
             userAgent,
             description
@@ -158,5 +158,13 @@ public class UploadSecurityLogger {
         } else {
             return size + "B";
         }
+    }
+
+    private String originalName(MultipartFile file) {
+        return file == null ? "-" : file.getOriginalFilename();
+    }
+
+    private String contentType(MultipartFile file) {
+        return file == null ? "-" : file.getContentType();
     }
 }

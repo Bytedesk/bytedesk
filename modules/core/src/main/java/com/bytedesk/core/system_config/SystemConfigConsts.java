@@ -113,7 +113,7 @@ public class SystemConfigConsts {
     public static final String KEY_UPLOAD_SECURITY_ENABLE_VIRUS_SCAN = "upload.security.enableVirusScan";
 
     // ============ 对象存储（STORAGE，bytedesk.storage.*，S3 兼容：MinIO/RustFS/OSS/COS 等） ============
-    /** 存储类型：local（本地磁盘）/ s3（S3 兼容对象存储） */
+    /** 存储类型：local（本地磁盘）/ s3（S3 兼容对象存储）/ tencent（腾讯云 COS，企业版）/ aliyun（阿里云 OSS，企业版） */
     public static final String KEY_STORAGE_PROVIDER = "storage.provider";
     /** S3 兼容服务地址（须能被应用和用户浏览器访问） */
     public static final String KEY_STORAGE_ENDPOINT = "storage.endpoint";

@@ -19,6 +19,7 @@ import com.bytedesk.core.config.BytedeskEventPublisher;
 import com.bytedesk.marketing.portal.event.PortalCreateEvent;
 import com.bytedesk.marketing.portal.event.PortalDeleteEvent;
 import com.bytedesk.marketing.portal.event.PortalUpdateEvent;
+import com.bytedesk.core.utils.AfterCommit;
 import com.bytedesk.core.utils.ApplicationContextHolder;
 
 import jakarta.persistence.PostPersist;
@@ -34,18 +35,21 @@ public class PortalEntityListener {
     public void onPostPersist(PortalEntity portal) {
         log.info("onPostPersist: {}", portal);
         BytedeskEventPublisher bytedeskEventPublisher = ApplicationContextHolder.getBean(BytedeskEventPublisher.class);
-        bytedeskEventPublisher.publishEvent(new PortalCreateEvent(portal));
+        // 事件由 @Async 监听器处理，需等事务提交后再发布，否则监听器按 uid 查库时数据尚不可见
+        AfterCommit.run(() -> bytedeskEventPublisher.publishEvent(new PortalCreateEvent(portal)));
     }
 
     @PostUpdate
     public void onPostUpdate(PortalEntity portal) {
         log.info("onPostUpdate: {}", portal);
         BytedeskEventPublisher bytedeskEventPublisher = ApplicationContextHolder.getBean(BytedeskEventPublisher.class);
-        if (portal.isDeleted()) {
-            bytedeskEventPublisher.publishEvent(new PortalDeleteEvent(portal));
-        } else {
-            bytedeskEventPublisher.publishEvent(new PortalUpdateEvent(portal));
-        }
+        AfterCommit.run(() -> {
+            if (portal.isDeleted()) {
+                bytedeskEventPublisher.publishEvent(new PortalDeleteEvent(portal));
+            } else {
+                bytedeskEventPublisher.publishEvent(new PortalUpdateEvent(portal));
+            }
+        });
     }
     
 }

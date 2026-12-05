@@ -309,7 +309,7 @@ public class EmailSendService {
         Assert.hasText(email, "邮箱地址不能为空");
         Assert.hasText(code, "验证码不能为空");
         
-        log.info("sendValidateCode email={} ,code={}", email, code);
+        log.info("Sending email verification code");
 
         // 如果是除杭州region外的其它region（如新加坡、澳洲Region），需要将下面的"cn-hangzhou"替换为"ap-southeast-1"、或"ap-southeast-2"。
         IClientProfile profile = DefaultProfile.getProfile("cn-hangzhou", accessKeyId, accessKeySecret);
@@ -357,7 +357,7 @@ public class EmailSendService {
         Assert.hasText(email, "邮箱地址不能为空");
         Assert.hasText(code, "验证码不能为空");
         
-        log.info("sendJavaMailValidateCode email={} ,code={}", email, code);
+        log.info("Sending JavaMail verification code");
         EmailTemplateEntity verifyCodeTemplate = findVerifyCodeTemplate();
         String content = renderVerifyCodeContent(verifyCodeTemplate, code);
         String subject = resolveVerifyCodeSubject(verifyCodeTemplate);

@@ -13,7 +13,6 @@
  */
 package com.bytedesk.kbase.llm_webpage;
 
-import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -39,6 +38,8 @@ public class WebpageCrawlerService {
 
     private final KbaseTranslationSyncService kbaseTranslationSyncService;
 
+    private final WebpageContentFetcher webpageContentFetcher;
+
     /**
      * 抓取网页内容并更新实体
      * 
@@ -54,17 +55,12 @@ public class WebpageCrawlerService {
         try {
             // 检查是否已有内容
             if (StringUtils.hasText(webpage.getContent())) {
-                log.debug("网页已有内容，跳过抓取: {}", webpage.getUrl());
+                log.debug("网页已有内容，跳过抓取");
                 return webpage;
             }
 
-            log.info("开始抓取网页内容: {}", webpage.getUrl());
-            
-            // 使用JSoup抓取网页内容
-            Document jsoupDoc = Jsoup.connect(webpage.getUrl())
-                    .timeout(10000) // 10秒超时
-                    .userAgent("Mozilla/5.0 (compatible; BytedeskBot/1.0; +https://www.bytedesk.com/bot)")
-                    .get();
+            log.info("开始抓取网页内容");
+            Document jsoupDoc = webpageContentFetcher.fetch(webpage.getUrl());
 
             // 提取标题和内容
             String title = jsoupDoc.title();
@@ -74,7 +70,7 @@ public class WebpageCrawlerService {
             
             // 验证内容有效性
             if (!StringUtils.hasText(content)) {
-                log.warn("抓取到的内容为空: {}", webpage.getUrl());
+                log.warn("抓取到的内容为空");
                 return webpage;
             }
             
@@ -90,13 +86,12 @@ public class WebpageCrawlerService {
             WebpageEntity savedWebpage = webpageRepository.save(webpage);
             kbaseTranslationSyncService.syncWebpage(savedWebpage);
             
-            log.info("成功抓取并更新网页内容: {} (内容长度: {})", 
-                webpage.getUrl(), content.length());
+            log.info("成功抓取并更新网页内容 (内容长度: {})", content.length());
             
             return savedWebpage;
             
         } catch (Exception e) {
-            log.error("抓取网页内容失败: {}, 错误: {}", webpage.getUrl(), e.getMessage(), e);
+            log.error("抓取网页内容失败，异常类型: {}", e.getClass().getSimpleName());
             return webpage; // 返回原实体，不中断后续处理
         }
     }
@@ -119,13 +114,8 @@ public class WebpageCrawlerService {
         }
 
         try {
-            log.debug("开始抓取网页内容: {}", url);
-            
-            // 使用JSoup抓取网页内容
-            Document jsoupDoc = Jsoup.connect(url)
-                    .timeout(10000) // 10秒超时
-                    .userAgent("Mozilla/5.0 (compatible; BytedeskBot/1.0; +https://www.bytedesk.com/bot)")
-                    .get();
+            log.debug("开始抓取网页内容");
+            Document jsoupDoc = webpageContentFetcher.fetch(url);
 
                 String title = jsoupDoc.title();
             // 移除script、style等标签，只保留有用的文本
@@ -133,15 +123,15 @@ public class WebpageCrawlerService {
             String content = jsoupDoc.body().text();
             
             if (!StringUtils.hasText(content)) {
-                log.warn("抓取到的内容为空: {}", url);
+                log.warn("抓取到的内容为空");
                 return null;
             }
             
-            log.debug("成功抓取网页内容: {} (内容长度: {})", url, content.length());
+            log.debug("成功抓取网页内容 (内容长度: {})", content.length());
             return new CrawlResult(title, content);
             
         } catch (Exception e) {
-            log.error("抓取网页内容失败: {}, 错误: {}", url, e.getMessage(), e);
+            log.error("抓取网页内容失败，异常类型: {}", e.getClass().getSimpleName());
             return null;
         }
     }

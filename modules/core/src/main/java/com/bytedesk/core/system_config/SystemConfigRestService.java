@@ -186,7 +186,7 @@ public class SystemConfigRestService {
                 validateValueType(keyEnum, value);
                 // 平台客服 org/workgroup uid：基础格式校验（长度<=64，字符集 [a-zA-Z0-9_-]），防注入
                 validatePlatformServiceUid(keyEnum, value);
-                // 存储类型 provider：仅允许 local / s3，防拼写错误导致静默回退本地
+                // 存储类型 provider：仅允许 local / s3 / tencent，防拼写错误导致静默回退本地
                 validateStorageProvider(keyEnum, value);
 
                 upsertOverride(keyEnum, existing, value, orgUid, user);
@@ -406,15 +406,17 @@ public class SystemConfigRestService {
     }
 
     /**
-     * 存储类型 provider 校验：仅允许 local / s3（忽略大小写）
+     * 存储类型 provider 校验：仅允许 local / s3 / tencent（忽略大小写）
+     * s3 = S3 兼容对象存储（社区版/企业版均可用）；tencent = 腾讯云 COS（企业版 enterprise/core）
      */
     private void validateStorageProvider(SystemConfigKeyEnum keyEnum, String value) {
         if (!SystemConfigKeyEnum.STORAGE_PROVIDER.equals(keyEnum)) {
             return;
         }
-        if (!"local".equalsIgnoreCase(value) && !"s3".equalsIgnoreCase(value)) {
+        if (!"local".equalsIgnoreCase(value) && !"s3".equalsIgnoreCase(value)
+                && !"tencent".equalsIgnoreCase(value)) {
             throw new IllegalArgumentException(
-                    "invalid value for key " + keyEnum.getKey() + ": only 'local' or 's3' allowed");
+                    "invalid value for key " + keyEnum.getKey() + ": only 'local', 's3' or 'tencent' allowed");
         }
     }
 

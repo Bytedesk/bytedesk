@@ -88,7 +88,7 @@ public class SpringAIVolcengineChatConfig {
      * 归一化 baseUrl：SDK BASE_URL 为 https://ark.cn-beijing.volces.com（不带 /api/v3），
      * 历史 OpenAI 兼容配置带 /api/v3 后缀，这里统一去掉，避免 /api/v3/api/v3 重复拼接。
      */
-    static String normalizeBaseUrl(String url) {
+    public static String normalizeBaseUrl(String url) {
         if (url == null || url.isBlank()) {
             return "https://ark.cn-beijing.volces.com";
         }

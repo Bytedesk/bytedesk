@@ -42,6 +42,12 @@ public class LlmProviderRequest extends BaseRequest {
 
     // private String type;
 
+    /**
+     * 对话接口 API 风格：CHAT_COMPLETIONS / RESPONSES。
+     * 刻意保持 null 默认：create 时归一为 CHAT_COMPLETIONS；update 时 null 保留数据库现值。
+     */
+    private String apiStyle;
+
     //
     private String baseUrl;
     private String apiKey;

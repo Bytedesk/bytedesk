@@ -152,7 +152,8 @@ public class VisitorThreadEventListener {
         }
 
         // 处理主动触发逻辑（使用缓存数据进行时间判断，减少数据库查询）
-        validCachedThreads.forEach(visitorThreadTriggerService::processProactiveTriggerFromCache);
+        // 批量处理：同一轮扫描内相同的工作组/客服/机器人只加载一次，避免逐会话重复查询产生 N+1
+        visitorThreadTriggerService.processProactiveTriggersFromCache(validCachedThreads);
     }
 
     /**

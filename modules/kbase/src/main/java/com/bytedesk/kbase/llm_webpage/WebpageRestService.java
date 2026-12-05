@@ -24,6 +24,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -245,6 +247,9 @@ public class WebpageRestService
             WebpageEntity entity = optional.get();
             // 使用爬虫服务抓取内容并更新实体
             WebpageEntity updatedEntity = webpageCrawlerService.crawlAndUpdateContent(entity);
+            if (!org.springframework.util.StringUtils.hasText(updatedEntity.getContent())) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Webpage crawl failed");
+            }
             return convertToResponse(updatedEntity);
         } else {
             throw new RuntimeException("Webpage not found");

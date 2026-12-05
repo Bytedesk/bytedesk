@@ -1,56 +1,49 @@
 package com.bytedesk.ai.provider.zhipuai;
 
-import java.util.concurrent.TimeUnit;
-
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.prompt.ChatOptions;
-// import org.springframework.ai.chat.client.ChatClient;        // 已注释：Chat 走 ZhipuaiService 直调 z-ai-sdk
-// import org.springframework.ai.chat.prompt.ChatOptions;       // 已注释：Chat 走 ZhipuaiService 直调 z-ai-sdk
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.util.StringUtils;
 
+import com.bytedesk.ai.provider.zhipuai.chat.ZhipuaiApi;
 import com.bytedesk.ai.provider.zhipuai.chat.ZhipuaiChatModel;
+import com.bytedesk.ai.provider.zhipuai.embedding.ZhipuaiEmbeddingApi;
 import com.bytedesk.ai.provider.zhipuai.embedding.ZhipuaiEmbeddingModel;
 import com.bytedesk.ai.springai.config.ChatClientBuilderFactory;
-// import com.bytedesk.ai.springai.config.ChatClientBuilderFactory;   // 已注释：Chat 走 ZhipuaiService 直调 z-ai-sdk
 import com.bytedesk.core.llm.LlmProviderConstants;
 
-import ai.z.openapi.ZhipuAiClient;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 智谱AI统一配置类
- * 合并了原 ZhipuaiChatConfig（z-ai-sdk ZhipuAiClient Bean）与 Spring AI 适配 Bean。
- * 参考 z-ai-sdk-java: https://github.com/zai-org/z-ai-sdk-java
+ * 智谱AI统一配置类。
  *
  * <p>
- * Bean 层次：
+ * 2026-12-02（规划 P0 SDK 替代）：移除 z-ai-sdk {@code ZhipuAiClient} Bean，
+ * 改为用 {@code RestClient} 直连开放平台，Bean 名与契约保持不变：
  * </p>
  * <ol>
- * <li><b>zhipuAiClient</b> — 原生 z-ai-sdk {@link ZhipuAiClient}，所有上层能力的基础</li>
- * <li><b>zhiPuAiEmbeddingModel</b> — 基于 z-ai-sdk 的 Spring AI
- * {@code EmbeddingModel} 适配</li>
+ * <li><b>zhipuaiApi</b> — {@link ZhipuaiApi}，对话补全 / 异步 / 流式的 HTTP 客户端（新增，供 ChatModel 与 Service 共用）</li>
+ * <li><b>bytedeskZhipuaiChatModel</b> — 基于 {@link ZhipuaiApi} 的 Spring AI {@code ChatModel} 适配</li>
+ * <li><b>bytedeskZhipuaiChatClient</b> — 基于上述 ChatModel 的 {@code ChatClient}</li>
+ * <li><b>zhiPuAiEmbeddingModel</b> — 基于 {@link ZhipuaiEmbeddingApi} 的 Spring AI {@code EmbeddingModel} 适配</li>
  * </ol>
- * <p>
- * 以下 Spring AI ChatModel/ChatClient 适配 Bean 已注释，Chat 走 {@code ZhipuaiService}
- * 直调 z-ai-sdk：
- * </p>
- * <ul>
- * <li><del>{@code bytedeskZhipuaiChatModel}</del></li>
- * <li><del>{@code bytedeskZhipuaiChatClient}</del></li>
- * </ul>
  */
 @Slf4j
 @Data
 @Configuration
 public class ZhipuaiConfig {
 
-    // ────────────────────────────── z-ai-sdk 客户端配置 ──────────────────────────────
+    // ────────────────────────────── 连接配置 ──────────────────────────────
+
+    @Value("${spring.ai.zhipuai.base-url:}")
+    private String baseUrl;
 
     @Value("${spring.ai.zhipuai.api-key:}")
     private String apiKey;
@@ -85,82 +78,38 @@ public class ZhipuaiConfig {
     @Value("${spring.ai.zhipuai.keep-alive-duration:1}")
     private int keepAliveDuration;
 
-    // ──────────────────────── z-ai-sdk ZhipuAiClient Bean
+    // ──────────────────────── HTTP 客户端 Bean（RestClient 直连）
     // ──────────────────────────
 
     /**
-     * 原生 z-ai-sdk 客户端 Bean。
-     * 参考 SDK 源码 {@code ZhipuAiClient.Builder} / {@code AbstractBuilder}：
-     * <ul>
-     * <li>{@code .ofZHIPU()} — 使用智谱官方端点</li>
-     * <li>{@code .enableTokenCache()} — 启用 JWT 令牌缓存</li>
-     * <li>{@code .networkConfig(request, connect, read, write, unit)} — 超时配置</li>
-     * <li>{@code .connectionPool(maxIdle, keepAlive, unit)} — 连接池配置</li>
-     * </ul>
+     * 对话补全 HTTP 客户端。api-key 为空时返回 null，上层 Bean 据此禁用（不阻塞启动）。
      */
-    @Bean("zhipuAiClient")
+    @Bean("zhipuaiApi")
     @ConditionalOnProperty(prefix = "spring.ai.zhipuai.chat", name = "enabled", havingValue = "true", matchIfMissing = false)
-    public ZhipuAiClient zhipuAiClient() {
-        if (apiKey == null || apiKey.trim().isEmpty()) {
+    public ZhipuaiApi zhipuaiApi(ZhipuaiHttpClientFactory httpClientFactory) {
+        if (!StringUtils.hasText(apiKey)) {
             log.warn("Zhipuai API key is not configured");
             return null;
         }
-
-        log.info("Initializing ZhipuAiClient with model: {}", model);
-
-        try {
-            int minimumRequestTimeout = connectionTimeout + readTimeout + writeTimeout + 5;
-            int effectiveRequestTimeout = requestTimeout > 0
-                    ? Math.max(requestTimeout, minimumRequestTimeout)
-                    : minimumRequestTimeout;
-
-            if (requestTimeout > 0 && requestTimeout < minimumRequestTimeout) {
-                log.warn(
-                        "Configured spring.ai.zhipuai.request-timeout={}s is lower than the minimum safe timeout {}s; using {}s instead",
-                        requestTimeout,
-                        minimumRequestTimeout,
-                        effectiveRequestTimeout);
-            }
-
-            return ZhipuAiClient.builder()
-                    .ofZHIPU()
-                    .apiKey(apiKey)
-                    .enableTokenCache()
-                    .networkConfig(
-                            effectiveRequestTimeout,
-                            connectionTimeout,
-                            readTimeout,
-                            writeTimeout,
-                            TimeUnit.SECONDS)
-                    .connectionPool(
-                            maxIdleConnections,
-                            keepAliveDuration,
-                            TimeUnit.SECONDS)
-                    .build();
-        } catch (Exception e) {
-            // zai-sdk 会在 setApiKey 时做格式校验；无效 key 不应阻塞应用启动
-            log.warn("Failed to initialize ZhipuAiClient due to invalid api key, ZhipuAI features will be disabled: {}",
-                    e.getMessage());
-            return null;
-        } catch (LinkageError e) {
-            log.warn(
-                    "Failed to initialize ZhipuAiClient due to SDK/runtime incompatibility, ZhipuAI features will be disabled: {}",
-                    e.getMessage());
-            return null;
-        }
+        String normalized = com.bytedesk.ai.provider.zhipuai.ZhipuaiUrlUtils.normalizeBaseUrl(baseUrl);
+        return ZhipuaiApi.builder()
+                .baseUrl(normalized)
+                .apiKey(apiKey)
+                .restClientBuilder(httpClientFactory.builder(normalized))
+                .cancelRequest(httpClientFactory::cancel)
+                .build();
     }
 
-    // ──────────── Spring AI ChatModel/ChatClient 适配 Bean（已注释）─────────────
-    // 说明：Chat 功能走 ZhipuaiService 直调 z-ai-sdk，无需 Spring AI ChatModel/ChatClient 适配层。
-    // 如需恢复（例如用于 ChatClient 统一编排），取消以下注释并恢复对应 import。
+    // ──────────────────── Spring AI ChatModel/ChatClient 适配 Bean
+    // ─────────────────────────
 
     @Bean("bytedeskZhipuaiChatModel")
     @ConditionalOnProperty(prefix = "spring.ai.zhipuai.chat", name = "enabled", havingValue = "true", matchIfMissing = false)
     ZhipuaiChatModel bytedeskZhipuaiChatModel(
-            ObjectProvider<ZhipuAiClient> clientProvider,
+            @org.springframework.beans.factory.annotation.Qualifier("zhipuaiApi") ObjectProvider<ZhipuaiApi> apiProvider,
             ObjectProvider<io.micrometer.observation.ObservationRegistry> observationRegistryProvider) {
-        ZhipuAiClient client = clientProvider.getIfAvailable();
-        if (client == null) {
+        ZhipuaiApi api = apiProvider.getIfAvailable();
+        if (api == null) {
             return null;
         }
         ChatOptions options = ChatOptions.builder()
@@ -172,9 +121,9 @@ public class ZhipuaiConfig {
         // 注入统一 ObservationRegistry，产生 gen_ai_client_operation_seconds 等指标
         io.micrometer.observation.ObservationRegistry observationRegistry = observationRegistryProvider.getIfAvailable();
         if (observationRegistry != null) {
-            return new ZhipuaiChatModel(client, options, observationRegistry);
+            return new ZhipuaiChatModel(api, options, observationRegistry);
         }
-        return new ZhipuaiChatModel(client, options);
+        return new ZhipuaiChatModel(api, options);
     }
 
     @Bean("bytedeskZhipuaiChatClient")
@@ -196,14 +145,20 @@ public class ZhipuaiConfig {
     @ConditionalOnProperty(name = "spring.ai.model.embedding", havingValue = LlmProviderConstants.ZHIPUAI, matchIfMissing = false)
     @ConditionalOnProperty(prefix = "spring.ai.zhipuai.embedding", name = "enabled", havingValue = "true", matchIfMissing = false)
     EmbeddingModel zhiPuAiEmbeddingModel(
-            ObjectProvider<ZhipuAiClient> clientProvider,
-            org.springframework.core.env.Environment environment) {
-        ZhipuAiClient client = clientProvider.getIfAvailable();
-        if (client == null) {
+            ZhipuaiHttpClientFactory httpClientFactory,
+            Environment environment) {
+        if (!StringUtils.hasText(apiKey)) {
+            log.warn("Zhipuai API key is not configured; embedding model will be unavailable");
             return null;
         }
+        String normalized = com.bytedesk.ai.provider.zhipuai.ZhipuaiUrlUtils.normalizeBaseUrl(baseUrl);
+        ZhipuaiEmbeddingApi api = ZhipuaiEmbeddingApi.builder()
+                .baseUrl(normalized)
+                .apiKey(apiKey)
+                .restClientBuilder(httpClientFactory.builder(normalized))
+                .build();
         String embeddingModel = environment.getProperty("spring.ai.zhipuai.embedding.options.model", "embedding-2");
         Integer dimensions = environment.getProperty("spring.ai.zhipuai.embedding.options.dimensions", Integer.class);
-        return new ZhipuaiEmbeddingModel(client, embeddingModel, dimensions);
+        return new ZhipuaiEmbeddingModel(api, embeddingModel, dimensions);
     }
 }

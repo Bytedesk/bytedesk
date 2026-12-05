@@ -591,6 +591,10 @@ public class I18Consts {
             + "department.parent.self.not.allowed"; // 不能将当前部门设置为父部门
     public static final String I18N_WORKFLOW_CONTENT_EMPTY = I18N_PREFIX + "workflow.content.empty"; // 工作流内容为空
     public static final String I18N_WORKFLOW_START_NODE_NOT_FOUND = I18N_PREFIX + "workflow.start.node.not.found"; // 工作流中未找到开始节点
+    public static final String I18N_WORKFLOW_NODE_NOT_FOUND = I18N_PREFIX + "workflow.node.not.found"; // 工作流中未找到指定节点 {0}
+    public static final String I18N_WORKFLOW_NODE_TYPE_UNSUPPORTED = I18N_PREFIX + "workflow.node.type.unsupported"; // 不支持的工作流节点类型 {0}
+    public static final String I18N_WORKFLOW_EXECUTE_FAILED = I18N_PREFIX + "workflow.execute.failed"; // 工作流执行失败 {0}
+    public static final String I18N_KB_UID_REQUIRED = I18N_PREFIX + "kb.uid.required"; // 知识库 UID 不能为空
     public static final String I18N_ACCESS_DENIED = I18N_PREFIX + "access.denied"; // 无权限访问
     public static final String I18N_VISITOR_MESSAGE_RECEIVE_DENIED = I18N_PREFIX + "visitor.message.receive.denied"; // 当前对方无法接收您的消息！
     public static final String I18N_VISITOR_BLACKLIST_DENIED = I18N_PREFIX + "visitor.blacklist.denied"; // 您已被列入黑名单，禁止进行此操作
@@ -640,6 +644,18 @@ public class I18Consts {
     public static final String I18N_AUTH_CAPTCHA_ALREADY_SEND = I18N_PREFIX + "auth.captcha.already.send"; // 验证码已发送
     public static final String I18N_AUTH_CAPTCHA_SEND_TOO_FREQUENT = I18N_PREFIX + "auth.captcha.send.too.frequent"; // 验证码发送过于频繁
     public static final String I18N_AUTH_CAPTCHA_VALIDATE_FAILED = I18N_PREFIX + "auth.captcha.validate.failed"; // 验证码验证失败
+
+    // 登录/改密审计日志专用失败原因（LoginLogFailReasons），规划：docs/plans/2026-12-03-login-password-audit-log-plan.md
+    public static final String I18N_LOGIN_LOG_REASON_ACCOUNT_LOCKED = I18N_PREFIX + "login.log.reason.account.locked"; // 账号已锁定或失败次数已达上限
+    public static final String I18N_LOGIN_LOG_REASON_ORG_MAX_MEMBERS = I18N_PREFIX + "login.log.reason.org.max.members"; // 组织成员数已达上限
+    public static final String I18N_LOGIN_LOG_REASON_OLD_PASSWORD_INCORRECT = I18N_PREFIX + "login.log.reason.old.password.incorrect"; // 旧密码错误
+    public static final String I18N_LOGIN_LOG_REASON_VERIFY_CODE_INVALID = I18N_PREFIX + "login.log.reason.verify.code.invalid"; // 验证码错误或已过期
+    public static final String I18N_LOGIN_LOG_REASON_USER_NOT_FOUND = I18N_PREFIX + "login.log.reason.user.not.found"; // 目标用户不存在
+    public static final String I18N_LOGIN_LOG_REASON_UNKNOWN = I18N_PREFIX + "login.log.reason.unknown"; // 未分类的失败
+    public static final String I18N_LOGIN_LOG_REASON_PROVIDER_DISABLED = I18N_PREFIX + "login.log.reason.provider.disabled"; // 第三方登录开关未开启
+    public static final String I18N_LOGIN_LOG_REASON_CODE_REQUIRED = I18N_PREFIX + "login.log.reason.code.required"; // 缺少 code / ticket / idToken
+    public static final String I18N_LOGIN_LOG_REASON_PROVIDER_VERIFY_FAILED = I18N_PREFIX + "login.log.reason.provider.verify.failed"; // 第三方校验失败
+    public static final String I18N_LOGIN_LOG_REASON_PROVIDER_NO_IDENTIFIER = I18N_PREFIX + "login.log.reason.provider.no.identifier"; // 第三方未返回用户标识
     // 助手相关
     public static final String I18N_FILE_ASSISTANT_NAME = I18N_PREFIX + "file.assistant.name"; // 文件助手
     public static final String I18N_QUEUE_ASSISTANT_NAME = I18N_PREFIX + "queue.assistant.name"; // 排队助手

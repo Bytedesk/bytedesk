@@ -43,6 +43,9 @@ public class GroupRequest extends BaseRequest {
 
     private String description;
 
+    /** 群类型（GroupTypeEnum.name()）：query/org 按 type 过滤；create 时作为群类型入参 */
+    private String type;
+
     private Boolean showTopTip;
 
     private String topTip;
