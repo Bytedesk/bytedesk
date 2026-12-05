@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -548,7 +549,7 @@ class OpenAiResponsesModelFactoryTest {
         assertNotNull(chunks);
         String text = chunks.stream()
                 .map(c -> c.getResult() == null ? "" : c.getResult().getOutput().getText())
-                .reduce("", String::concat);
+                .collect(Collectors.joining());
         assertEquals("你好，有什么可以帮忙", text, "terminal chunk must not abort the stream");
 
         ChatResponse terminal = chunks.get(chunks.size() - 1);
@@ -617,7 +618,7 @@ class OpenAiResponsesModelFactoryTest {
         assertNotNull(chunks);
         assertEquals("hello", chunks.stream()
                 .map(c -> c.getResult() == null ? "" : c.getResult().getOutput().getText())
-                .reduce("", String::concat));
+                .collect(Collectors.joining()));
         assertEquals(5, chunks.get(chunks.size() - 1).getMetadata().getUsage().getTotalTokens());
     }
 
@@ -686,7 +687,7 @@ class OpenAiResponsesModelFactoryTest {
         assertNotNull(chunks);
         assertEquals("hi", chunks.stream()
                 .map(c -> c.getResult() == null ? "" : c.getResult().getOutput().getText())
-                .reduce("", String::concat));
+                .collect(Collectors.joining()));
         assertEquals(3, chunks.get(chunks.size() - 1).getMetadata().getUsage().getTotalTokens());
     }
 
