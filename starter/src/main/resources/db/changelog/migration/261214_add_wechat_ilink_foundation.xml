@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="261214-1-wechat-ilink-binding" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <not><tableExists tableName="bytedesk_wechat_ilink_binding"/></not>
+        </preConditions>
+        <createTable tableName="bytedesk_wechat_ilink_binding">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="uuid" type="varchar(64)">
+                <constraints nullable="false" unique="true" uniqueConstraintName="uk_wechat_ilink_binding_uuid"/>
+            </column>
+            <column name="version" type="integer" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="timestamp"/>
+            <column name="updated_at" type="timestamp"/>
+            <column name="is_deleted" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="org_uid" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="user_uid" type="varchar(64)"/>
+            <column name="level_type" type="varchar(32)"/>
+            <column name="platform_type" type="varchar(32)"/>
+            <column name="name" type="varchar(128)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="robot_uid" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="varchar(1000)"/>
+            <column name="status" type="varchar(32)" defaultValue="PROTOCOL_UNVERIFIED">
+                <constraints nullable="false"/>
+            </column>
+            <column name="enabled" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="bytedesk_wechat_ilink_binding" indexName="idx_wechat_ilink_binding_org">
+            <column name="org_uid"/>
+            <column name="is_deleted"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="261214-2-wechat-ilink-allowed-user" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <not><tableExists tableName="bytedesk_wechat_ilink_allowed_user"/></not>
+        </preConditions>
+        <createTable tableName="bytedesk_wechat_ilink_allowed_user">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="uuid" type="varchar(64)">
+                <constraints nullable="false" unique="true" uniqueConstraintName="uk_wx_ilink_user_uuid"/>
+            </column>
+            <column name="version" type="integer" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="timestamp"/>
+            <column name="updated_at" type="timestamp"/>
+            <column name="is_deleted" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="org_uid" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="user_uid" type="varchar(64)"/>
+            <column name="level_type" type="varchar(32)"/>
+            <column name="platform_type" type="varchar(32)"/>
+            <column name="binding_uid" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="wechat_user_id" type="varchar(120)">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="bytedesk_wechat_ilink_allowed_user"
+                             columnNames="binding_uid,wechat_user_id"
+                             constraintName="uk_wechat_ilink_binding_user"/>
+        <createIndex tableName="bytedesk_wechat_ilink_allowed_user" indexName="idx_wx_ilink_usr_bind_org">
+            <column name="binding_uid"/>
+            <column name="org_uid"/>
+            <column name="is_deleted"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

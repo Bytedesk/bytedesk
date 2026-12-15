@@ -14,6 +14,7 @@ DeepSeek **账户余额**（`GET /user/balance`）。返回账户是否有余额
 | `DeepseekBalanceResponse.java` | `is_available` + `balance_infos[]{currency, total_balance, granted_balance, topped_up_balance}` |
 | `DeepseekBalanceService.java` | `getBalance()` —— GET + 解析 |
 | `DeepseekBalanceRestController.java` | `GET /deepseek/user/balance`，仅 debug 可用 |
+| `DeepseekProviderBalanceRestController.java` | 管理端查询指定提供商余额 |
 | `package-info.java` | 包说明 |
 
 ## 配置
@@ -25,6 +26,9 @@ DeepSeek **账户余额**（`GET /user/balance`）。返回账户是否有余额
 | 方法 | 路径 | 响应 |
 | --- | --- | --- |
 | GET | `/deepseek/user/balance` | `JsonResult<DeepseekBalanceResponse>` |
+| GET | `/api/v1/provider/deepseek/balance?providerUid=...` | 管理端余额查询，需登录并拥有 `LLM_PROVIDER_READ` 权限 |
+
+管理端接口要求提供商已配置 API Key；组织级提供商仅允许本组织用户或超级管理员查询，平台级提供商仅允许超级管理员查询。不使用全局 API Key 回退。
 
 | 字段 | 含义 |
 | --- | --- |

@@ -33,6 +33,8 @@ public interface RobotRepository extends JpaRepository<RobotEntity, Long>, JpaSp
     List<RobotEntity> findByUidInAndDeletedFalse(List<String> uids);
 
     Optional<RobotEntity> findByNameAndOrgUidAndDeletedFalse(String name, String orgUid);
+
+    Optional<RobotEntity> findByNameAndOrgUid(String name, String orgUid);
     
     Boolean existsByUidAndDeleted(String uid, Boolean deleted);
 

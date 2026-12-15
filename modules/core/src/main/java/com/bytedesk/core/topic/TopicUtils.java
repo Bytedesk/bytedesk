@@ -40,6 +40,8 @@ public class TopicUtils {
     public static final String TOPIC_ORG_GROUP_PREFIX = "org/group/";
     public static final String TOPIC_ORG_PRIVATE_PREFIX = "org/private/";
     public static final String TOPIC_ORG_ROBOT_PREFIX = "org/robot/";
+    // airline 航空客服演示会话：独立前缀，避免被机器人/工作流消息监听器消费
+    public static final String TOPIC_ORG_AIRLINE_PREFIX = "org/airline/";
     public static final String TOPIC_ORG_AGENT_PREFIX = "org/agent/";
     public static final String TOPIC_ORG_WORKGROUP_PREFIX = "org/workgroup/";
     public static final String TOPIC_ORG_UNIFIED_PREFIX = "org/unified/";
@@ -211,6 +213,13 @@ public class TopicUtils {
 
     public static String formatOrgRobotLlmThreadTopic(String robotUid, String userUid, String randomUid) {
         return String.format(TOPIC_ORG_ROBOT_LLM_THREAD_PATTERN, robotUid, userUid, randomUid);
+    }
+
+    // airline 航空客服演示会话 topic：org/airline/{userUid}/{randomUid}
+    private static final String TOPIC_ORG_AIRLINE_THREAD_PATTERN = TOPIC_ORG_AIRLINE_PREFIX + "%s/%s";
+
+    public static String formatOrgAirlineThreadTopic(String userUid, String randomUid) {
+        return String.format(TOPIC_ORG_AIRLINE_THREAD_PATTERN, userUid, randomUid);
     }
 
     // get robot uid from thread topic

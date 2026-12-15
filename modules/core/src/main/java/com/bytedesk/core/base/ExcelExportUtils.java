@@ -9,6 +9,7 @@ import com.alibaba.excel.write.handler.SheetWriteHandler;
 import com.alibaba.excel.write.metadata.holder.WriteSheetHolder;
 import com.alibaba.excel.write.metadata.holder.WriteWorkbookHolder;
 import com.alibaba.fastjson2.JSON;
+import com.bytedesk.core.constant.BytedeskConsts;
 import com.bytedesk.core.constant.I18Consts;
 import com.bytedesk.core.utils.ApplicationContextHolder;
 import com.bytedesk.core.utils.BdDateUtils;
@@ -22,6 +23,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAccessor;
 import java.util.ArrayList;
@@ -102,6 +104,13 @@ public final class ExcelExportUtils {
     public static Locale resolveLocale(Object request) {
         String lang = resolveRequestString(request, "getLang");
         return Locale.forLanguageTag(lang == null || lang.isBlank() ? "zh-CN" : lang.replace('_', '-'));
+    }
+
+    /**
+     * 导出单元格用的时间格式化：null 返回空串，避免单元格出现 "null" 字样。
+     */
+    public static String formatExportDateTime(ZonedDateTime dateTime) {
+        return dateTime != null ? BytedeskConsts.EXPORT_DATETIME_FORMATTER.format(dateTime) : "";
     }
 
     private static void prepareExcelResponse(HttpServletResponse response, Object request, String filePrefix) {

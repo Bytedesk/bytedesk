@@ -105,6 +105,15 @@ public class RobotEntity extends BaseEntity {
     @Column(name = "robot_type")
     private String type = RobotTypeEnum.SERVICE.name();
 
+    /**
+     * Runtime capability for LLM agents; ordinary service robots leave this unset.
+     */
+    @Column(name = "agent_capability", length = 32)
+    private String agentCapability;
+
+    @Column(name = "agent_domain", length = 32)
+    private String agentDomain;
+
     @Builder.Default
     @Column(name = "is_kb_source_enabled")
     private Boolean kbSourceEnabled = true;

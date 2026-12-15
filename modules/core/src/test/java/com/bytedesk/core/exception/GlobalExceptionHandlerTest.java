@@ -15,6 +15,7 @@ import org.springframework.web.context.request.async.AsyncRequestNotUsableExcept
 import org.springframework.web.client.ResourceAccessException;
 
 import com.bytedesk.core.constant.I18Consts;
+import com.bytedesk.core.exception.handler.GlobalExceptionHandler;
 import com.bytedesk.core.push.PushCodeVerificationException;
 import com.bytedesk.core.utils.JsonResult;
 

@@ -12,6 +12,8 @@
  */
 package com.bytedesk.core.exception;
 
+import com.bytedesk.core.exception.handler.GlobalExceptionHandler;
+
 /**
  * 黑名单 IP 拦截异常。
  *

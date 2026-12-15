@@ -488,7 +488,7 @@ class SpringAIOpenaiServiceResponsesTest {
         stubProvider(responsesProviderAtServer());
         AtomicReference<org.springframework.ai.chat.model.ToolContext> callbackContext = new AtomicReference<>();
         ReflectionTestUtils.setField(service, "robotToolCallbackResolver",
-                (com.bytedesk.ai.tool.utils.RobotToolCallbackResolver) requested ->
+                (com.bytedesk.ai.utils.RobotToolCallbackResolver) requested ->
                         List.of(new CapturingToolCallback("lookup_order", callbackContext)));
         SseMessageHelper sseHelper = mock(SseMessageHelper.class);
         doNothing().when(sseHelper).sendStreamStartMessage(any(), any(), any(), anyString());
@@ -782,7 +782,7 @@ class SpringAIOpenaiServiceResponsesTest {
         stubProvider(responsesProviderAtServer());
         java.util.Map<String, AtomicInteger> executions = new java.util.concurrent.ConcurrentHashMap<>();
         ReflectionTestUtils.setField(service, "robotToolCallbackResolver",
-                (com.bytedesk.ai.tool.utils.RobotToolCallbackResolver) requested -> List.of(
+                (com.bytedesk.ai.utils.RobotToolCallbackResolver) requested -> List.of(
                         countingCallback("lookup_order", executions),
                         countingCallback("lookup_invoice", executions)));
         SseMessageHelper sseHelper = sseHelperSpy();

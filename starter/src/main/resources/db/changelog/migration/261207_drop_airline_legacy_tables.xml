@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        airline 航空客服演示：废弃自建会话存储（规划 docs/plans/2026-11-23-airline-db-content-and-human-handoff-plan.md §2.6.4）：
+        - bytedesk_airline_thread / bytedesk_airline_snapshot：会话改用标准 bytedesk_core_thread（运行态写 thread_extra）
+          与 bytedesk_core_message，旧数据仅为演示数据，不迁移，直接 drop。
+        - bytedesk_airline_user_trip：表与实体保留（用户演示航程档案为活跃功能），但 trip_templates 内嵌旧 Flight 对象的
+          数据同样视为演示数据，清空后由 AirlinePersistence.initialize() 按航班号引用格式重建。
+        - bytedesk_airline_trace_run / trace_event 不动：已由 261128 复制到共享 bytedesk_trace_*（scene=AIRLINE）。
+
+        与 ddl-auto=update 的关系：
+        - 对应实体（AirlineThreadEntity / AirlineSnapshotEntity）已从代码删除，Hibernate 不会再重建旧表。
+        - 全新库无旧表时 preConditions 不满足，MARK_RAN 不阻塞启动。
+        - 不修改 261123_add_airline_demo_tables.xml（其 createTable 自带 tableExists 前置条件，与本 drop 并存不会重建）。
+        跨库兼容：dropTable / delete 为标准标签（MySQL/PostgreSQL/H2/Oracle/KingBase）。
+        注意：drop 不可逆，旧演示会话不恢复（已接受）。
+    -->
+
+    <!--
+        注意顺序：必须先 drop 子表 bytedesk_airline_snapshot，再 drop 父表 bytedesk_airline_thread。
+        旧实体时代 Hibernate ddl-auto=update 在 snapshot 表上建过 FK fk_airline_snapshot_thread(thread_uid)，
+        PostgreSQL 不会自动级联删除依赖对象，若先 drop 父表会报：
+        "cannot drop table bytedesk_airline_thread because other objects depend on it"。
+        跨库兼容：先子后父的顺序在 MySQL/H2/Oracle/KingBase 同样安全。
+    -->
+    <changeSet id="261207-40-drop-airline-snapshot-table" author="copilot">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="bytedesk_airline_snapshot"/>
+        </preConditions>
+        <dropTable tableName="bytedesk_airline_snapshot"/>
+    </changeSet>
+
+    <changeSet id="261207-50-drop-airline-thread-table" author="copilot">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="bytedesk_airline_thread"/>
+        </preConditions>
+        <dropTable tableName="bytedesk_airline_thread"/>
+    </changeSet>
+
+    <changeSet id="261207-60-clear-airline-user-trip-templates" author="copilot">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="bytedesk_airline_user_trip"/>
+        </preConditions>
+        <delete tableName="bytedesk_airline_user_trip"/>
+    </changeSet>
+
+</databaseChangeLog>

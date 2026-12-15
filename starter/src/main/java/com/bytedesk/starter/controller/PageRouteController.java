@@ -529,15 +529,15 @@ public class PageRouteController {
 	}
 
 	@GetMapping({
-			"/ippbx",
-			"/ippbx/",
-			"/ippbx/{path:[^\\.]*}",
-			"/ippbx/{path:[^\\.]*}/{path2:[^\\.]*}",
-			"/ippbx/{path:[^\\.]*}/{path2:[^\\.]*}/{path3:[^\\.]*}",
-			"/ippbx/{path:[^\\.]*}/{path2:[^\\.]*}/{path3:[^\\.]*}/{path4:[^\\.]*}"
+			"/calladmin",
+			"/calladmin/",
+			"/calladmin/{path:[^\\.]*}",
+			"/calladmin/{path:[^\\.]*}/{path2:[^\\.]*}",
+			"/calladmin/{path:[^\\.]*}/{path2:[^\\.]*}/{path3:[^\\.]*}",
+			"/calladmin/{path:[^\\.]*}/{path2:[^\\.]*}/{path3:[^\\.]*}/{path4:[^\\.]*}"
 		})
 	public String ippbx() {
-		return "forward:/ippbx/index.html";
+		return "forward:/calladmin/index.html";
 	}
 
 	@GetMapping({

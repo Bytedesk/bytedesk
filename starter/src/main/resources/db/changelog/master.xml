@@ -60,4 +60,17 @@
          规划：docs/plans/2026-12-03-ip-blacklist-platform-level-enforcement-plan.md §5.2 -->
     <include file="db/changelog/migration/261203_add_ip_black_indexes.xml" />
 
+    <!-- airline 航空客服演示内容落库（规划 docs/plans/2026-11-23-airline-db-content-and-human-handoff-plan.md）：
+         RobotLlm.handoffs 列、废弃自建会话表（会话改用 bytedesk_core_thread / message）；
+         航班/座位主数据表及索引由 JPA 实体映射管理。 -->
+    <include file="db/changelog/migration/261207_add_ai_robot_llm_handoffs.xml" />
+    <include file="db/changelog/migration/261207_drop_airline_legacy_tables.xml" />
+    <include file="db/changelog/migration/261207_add_embed_domain_whitelist.xml" />
+    <include file="db/changelog/migration/261208_add_airline_state_chunks.xml" />
+    <include file="db/changelog/migration/261209_add_airline_state_records.xml" />
+    <include file="db/changelog/migration/261210_add_agent_runtime_settings.xml" />
+    <include file="db/changelog/migration/261210_drop_retail_snapshot_legacy_fk.xml" />
+    <include file="db/changelog/migration/261211_remove_airline_user_trip_table.xml" />
+    <include file="db/changelog/migration/261214_add_wechat_ilink_foundation.xml" />
+
 </databaseChangeLog>

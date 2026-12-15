@@ -37,5 +37,7 @@
   "CodeGPT.apiKey": "CodeGPT Plus Beta",
   "java.jdt.ls.vmargs": "-noverify -Xmx16G -XX:+UseG1GC -XX:+UseStringDeduplication",
   "git.ignoreLimitWarning": true,
+  "spring-boot.ls.problem.application-properties.PROP_UNKNOWN_PROPERTY": "IGNORE",
+  "spring-boot.ls.problem.application-yaml.YAML_UNKNOWN_PROPERTY": "IGNORE",
   "java.debug.settings.onBuildFailureProceed": true
 }

@@ -4,28 +4,47 @@ import { useEffect as n, useRef as r } from "react";
 import { IntlProvider as i } from "react-intl";
 import { jsx as a } from "react/jsx-runtime";
 //#region src/adapters/react.tsx
-var o = (e) => Array.isArray(e) ? e.map(o) : typeof e == "function" ? e.toString() : e && typeof e == "object" ? Object.keys(e).sort().reduce((t, n) => (t[n] = o(e[n]), t), {}) : e, s = (e) => JSON.stringify(o(e)), c = ({ locale: t = "zh-cn", ...n }) => /* @__PURE__ */ a(i, {
+var o = (e) => typeof e == "string" || e instanceof HTMLElement ? e : null, s = (e) => Array.isArray(e) ? e.map(s) : typeof e == "function" ? e.toString() : e && typeof e == "object" ? Object.keys(e).sort().reduce((t, n) => (t[n] = s(e[n]), t), {}) : e, c = (e) => JSON.stringify(s(e)), l = ({ locale: t = "zh-cn", ...n }) => /* @__PURE__ */ a(i, {
 	messages: e[t],
 	locale: t,
 	defaultLocale: "zh-cn",
-	children: /* @__PURE__ */ a(d, {
+	children: /* @__PURE__ */ a(_, {
 		...n,
 		locale: t
 	})
-}), l = null, u = 0, d = (e) => {
-	let i = r(null), a = r(!1), { onInit: o, ...c } = e, d = s(c);
-	return n(() => (u++, l ? (i.current = l, window.bytedesk = l, l.setConfig(c, {
-		replaceChatConfig: !0,
-		replaceTabsConfig: !0
-	}), a.current || (a.current = !0, o?.())) : (l = new t(c), i.current = l, window.bytedesk = l, l.init().then(() => {
-		a.current = !0, o?.();
-	}).catch((e) => {
-		console.error("BytedeskWeb 初始化失败:", e), a.current = !0, o?.();
-	})), () => {
-		u--, i.current = null, u <= 0 && setTimeout(() => {
-			l && u <= 0 && (l.destroy(), l = null, delete window.bytedesk, u = 0);
-		}, 100);
-	}), [d]), null;
+}), u = null, d = 0, f = "floating", p = null, m = void 0, h = void 0, g = (e, t) => e === "inline" && t?.mode !== "fixed-right", _ = (e) => {
+	let i = r(null), s = r(null), l = r(!1), { onInit: _, ...v } = e, y = c(v);
+	return n(() => {
+		let e = h ?? v.mode, n = g(e, v.inlineConfig), r = {
+			...v,
+			mode: e,
+			...n ? { container: v.container || s.current || void 0 } : {},
+			onToggleViewMode: (e) => {
+				h = e, f = e, v.onToggleViewMode?.(e);
+			}
+		}, a = r.mode || "floating", c = o(r.container), y = !!u && (g(f, m) !== g(a, v.inlineConfig) || g(a, v.inlineConfig) && p !== c);
+		return d++, y && (u.destroy(), u = null, delete window.bytedesk), u ? (f = a, p = c, m = v.inlineConfig, i.current = u, window.bytedesk = u, u.setConfig(r, {
+			replaceChatConfig: !0,
+			replaceTabsConfig: !0
+		}), l.current || (l.current = !0, _?.())) : (u = new t(r), f = a, p = c, m = v.inlineConfig, i.current = u, window.bytedesk = u, u.init().then(() => {
+			l.current = !0, _?.();
+		}).catch((e) => {
+			console.error("BytedeskWeb 初始化失败:", e), l.current = !0, _?.();
+		})), () => {
+			d--, i.current = null, d <= 0 && setTimeout(() => {
+				u && d <= 0 && (u.destroy(), u = null, f = "floating", p = null, m = void 0, h = void 0, delete window.bytedesk, d = 0);
+			}, 100);
+		};
+	}, [y]), (h ?? v.mode) === "inline" && v.inlineConfig?.mode !== "fixed-right" ? /* @__PURE__ */ a("div", {
+		ref: s,
+		style: {
+			width: "100%",
+			height: "100%",
+			minHeight: "400px",
+			position: "relative",
+			overflow: "hidden"
+		}
+	}) : null;
 };
 //#endregion
-export { c as BytedeskReact };
+export { l as BytedeskReact };

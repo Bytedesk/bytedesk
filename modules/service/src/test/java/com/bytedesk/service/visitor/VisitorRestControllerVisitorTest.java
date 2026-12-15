@@ -16,7 +16,11 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 
+import com.bytedesk.ai.robot.RobotEntity;
+import com.bytedesk.ai.robot.RobotRepository;
 import com.bytedesk.ai.robot.RobotService;
+import com.bytedesk.ai.robot_settings.RobotSettingsEntity;
+import com.bytedesk.ai.robot_settings.RobotSettingsRepository;
 import com.bytedesk.core.message.IMessageSendService;
 import com.bytedesk.core.message.MessageRequest;
 import com.bytedesk.core.message.MessageRestService;
@@ -25,10 +29,18 @@ import com.bytedesk.core.message_unread.MessageUnreadRestService;
 import com.bytedesk.core.thread.ThreadRestService;
 import com.bytedesk.core.utils.JsonResult;
 import com.bytedesk.kbase.auto_reply.AutoReplyService;
+import com.bytedesk.kbase.settings_service.ServiceSettingsEntity;
 import com.bytedesk.kbase.taboo.TabooService;
 import com.bytedesk.service.agent.AgentEntity;
 import com.bytedesk.service.agent.AgentPublicResponse;
+import com.bytedesk.service.agent.AgentRepository;
 import com.bytedesk.service.agent.AgentRestService;
+import com.bytedesk.service.agent_settings.AgentSettingsEntity;
+import com.bytedesk.service.agent_settings.AgentSettingsRepository;
+import com.bytedesk.service.workgroup.WorkgroupEntity;
+import com.bytedesk.service.workgroup.WorkgroupRepository;
+import com.bytedesk.service.workgroup_settings.WorkgroupSettingsEntity;
+import com.bytedesk.service.workgroup_settings.WorkgroupSettingsRepository;
 import com.bytedesk.core.ip.IpService;
 
 class VisitorRestControllerVisitorTest {
@@ -36,6 +48,10 @@ class VisitorRestControllerVisitorTest {
     private MessageRestService messageRestService;
     private VisitorRestService visitorRestService;
     private AgentRestService agentRestService;
+    private AgentRepository agentRepository;
+    private WorkgroupRepository workgroupRepository;
+    private RobotRepository robotRepository;
+    private RobotSettingsRepository robotSettingsRepository;
     private VisitorRestControllerVisitor controller;
 
     @BeforeEach
@@ -43,6 +59,10 @@ class VisitorRestControllerVisitorTest {
         messageRestService = mock(MessageRestService.class);
         visitorRestService = mock(VisitorRestService.class);
         agentRestService = mock(AgentRestService.class);
+        agentRepository = mock(AgentRepository.class);
+        workgroupRepository = mock(WorkgroupRepository.class);
+        robotRepository = mock(RobotRepository.class);
+        robotSettingsRepository = mock(RobotSettingsRepository.class);
         controller = new VisitorRestControllerVisitor(
                 visitorRestService,
                 mock(MessageUnreadRestService.class),
@@ -54,7 +74,72 @@ class VisitorRestControllerVisitorTest {
                 agentRestService,
                 mock(TabooService.class),
                 mock(AutoReplyService.class),
+                agentRepository,
+                workgroupRepository,
+                robotRepository,
+                mock(AgentSettingsRepository.class),
+                mock(WorkgroupSettingsRepository.class),
+                robotSettingsRepository,
                 mock(ExecutorService.class));
+    }
+
+    @Test
+    void embedSettingsSelectsAgentAndWorkgroupServiceSettings() {
+        ServiceSettingsEntity service = ServiceSettingsEntity.builder()
+                .embedDomainWhitelistEnabled(true)
+                .embedDomainWhitelist("example.com")
+                .build();
+        AgentEntity agent = mock(AgentEntity.class);
+        when(agent.getSettings()).thenReturn(AgentSettingsEntity.builder().serviceSettings(service).build());
+        when(agentRepository.findByUid("agent")).thenReturn(Optional.of(agent));
+        WorkgroupEntity group = mock(WorkgroupEntity.class);
+        when(group.getSettings()).thenReturn(WorkgroupSettingsEntity.builder().serviceSettings(service).build());
+        when(workgroupRepository.findByUid("group")).thenReturn(Optional.of(group));
+
+        var expected = new VisitorRestControllerVisitor.EmbedSettings(true, "example.com");
+        assertThat(controller.embedSettings("0", "agent", false, false, null)).isEqualTo(expected);
+        assertThat(controller.embedSettings("1", "group", false, false, null)).isEqualTo(expected);
+    }
+
+    @Test
+    void embedSettingsSelectsPublishedDraftAndDebugPreviewForRobot() {
+        ServiceSettingsEntity published = ServiceSettingsEntity.builder()
+                .embedDomainWhitelistEnabled(true)
+                .embedDomainWhitelist("example.com")
+                .build();
+        ServiceSettingsEntity draft = ServiceSettingsEntity.builder()
+                .embedDomainWhitelistEnabled(true)
+                .embedDomainWhitelist("*.example.com")
+                .build();
+        RobotEntity robot = mock(RobotEntity.class);
+        when(robot.getSettings()).thenReturn(RobotSettingsEntity.builder()
+                .serviceSettings(published).draftServiceSettings(draft).build());
+        when(robotRepository.findByUid("robot")).thenReturn(Optional.of(robot));
+
+        assertThat(controller.embedSettings("2", "robot", false, false, null))
+                .isEqualTo(new VisitorRestControllerVisitor.EmbedSettings(true, "example.com"));
+        assertThat(controller.embedSettings("ROBOT", "robot", false, true, null))
+                .isEqualTo(new VisitorRestControllerVisitor.EmbedSettings(true, "*.example.com"));
+
+        when(robotSettingsRepository.findByUid("preview")).thenReturn(Optional.of(RobotSettingsEntity.builder()
+                .serviceSettings(published)
+                .draftServiceSettings(ServiceSettingsEntity.builder().build())
+                .build()));
+        assertThat(controller.embedSettings("2", "robot", true, false, "preview"))
+                .isEqualTo(new VisitorRestControllerVisitor.EmbedSettings(false, ""));
+        // 非 debug 模式忽略 settingsUid，回退到已发布配置
+        assertThat(controller.embedSettings("2", "robot", false, false, "preview"))
+                .isEqualTo(new VisitorRestControllerVisitor.EmbedSettings(true, "example.com"));
+    }
+
+    @Test
+    void embedSettingsDefaultsToDisabledWhenNoServiceSettings() {
+        AgentEntity agent = mock(AgentEntity.class);
+        when(agent.getSettings()).thenReturn(AgentSettingsEntity.builder().build());
+        when(agentRepository.findByUid("agent")).thenReturn(Optional.of(agent));
+
+        assertThat(controller.embedSettings("0", "agent", false, false, null))
+                .isEqualTo(new VisitorRestControllerVisitor.EmbedSettings(false, ""));
     }
 
     @Test

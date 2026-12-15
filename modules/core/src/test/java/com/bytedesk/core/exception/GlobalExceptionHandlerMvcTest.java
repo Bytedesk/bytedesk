@@ -3,6 +3,7 @@ package com.bytedesk.core.exception;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -13,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -21,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.bytedesk.core.constant.I18Consts;
+import com.bytedesk.core.exception.handler.GlobalExceptionHandler;
 
 /**
  * 验证 MVC 异常经真实分派链进入 GlobalExceptionHandler 的新增精确 handler：
@@ -56,6 +59,16 @@ class GlobalExceptionHandlerMvcTest {
         @GetMapping("/boom")
         String boom() {
             throw new ConversionNotSupportedException("value", String.class, null);
+        }
+
+        @GetMapping("/api-status/{status}")
+        String apiStatus(@PathVariable("status") int status) {
+            throw new ApiException(status, "DEMO_ERROR", "演示错误 " + status);
+        }
+
+        @GetMapping("/api-rule")
+        String apiRule() {
+            throw ApiException.badRequest("RESET_NOT_CONFIRMED", "请输入 RESET 以确认重置");
         }
     }
 
@@ -108,6 +121,34 @@ class GlobalExceptionHandlerMvcTest {
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value(500))
                 .andExpect(jsonPath("$.message").value(I18Consts.I18N_INTERNAL_SERVER_ERROR));
+    }
+
+    /**
+     * 回归：此前 ApiException 仅由各模块 scoped Advice 映射；现在全局兜底必须保留真实 HTTP 状态码，
+     * JsonResult.code 为同一整数，字符串错误码放入 data.errorCode（与航班/座位/demo CRUD 契约一致）。
+     */
+    @Test
+    void apiExceptionKeepsHttpStatusAndPutsStringCodeInData() throws Exception {
+        mockMvc.perform(get("/api-status/409"))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(409))
+                .andExpect(jsonPath("$.message").value("演示错误 409"))
+                .andExpect(jsonPath("$.data.errorCode").value("DEMO_ERROR"));
+
+        mockMvc.perform(get("/api-status/503"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value(503))
+                .andExpect(jsonPath("$.data.errorCode").value("DEMO_ERROR"));
+    }
+
+    @Test
+    void apiExceptionRuleFailureReturnsBadRequestWithErrorCode() throws Exception {
+        mockMvc.perform(get("/api-rule"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("请输入 RESET 以确认重置"))
+                .andExpect(jsonPath("$.data.errorCode").value("RESET_NOT_CONFIRMED"));
     }
 
     @Test

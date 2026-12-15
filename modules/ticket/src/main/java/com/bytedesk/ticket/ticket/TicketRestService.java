@@ -292,7 +292,7 @@ public class TicketRestService
         bindCurrentUserScope(request);
         enrichVisibilityContext(request);
         Pageable pageable = request.getPageable();
-        Page<TicketEntity> page = ticketRepository.findByOrgUidAndVisitorThreadUid(
+        Page<TicketEntity> page = ticketRepository.findByOrgUidAndVisitorThreadUidAndDeletedFalse(
             request.getOrgUid(), request.getVisitorThreadUid(), pageable);
         return filterVisiblePage(page, isAdminChannelRequest(request)).map(this::convertToResponse);
     }

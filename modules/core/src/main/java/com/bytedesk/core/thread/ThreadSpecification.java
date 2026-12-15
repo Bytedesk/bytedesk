@@ -290,7 +290,9 @@ public class ThreadSpecification extends BaseSpecification<ThreadEntity, ThreadR
                 }
             }
 
-            query.orderBy(criteriaBuilder.desc(root.get("updatedAt")));
+            // updatedAt 倒序 + uid 次排序：同一时刻多条记录（如连续新建会话）需要稳定的 tie-breaker，
+            // 否则分页时同一行可能重复出现或被跳过
+            query.orderBy(criteriaBuilder.desc(root.get("updatedAt")), criteriaBuilder.desc(root.get("uid")));
             return criteriaBuilder.and(predicates.toArray(new Predicate[0]));
         };
     }

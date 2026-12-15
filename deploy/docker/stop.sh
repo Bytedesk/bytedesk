@@ -48,6 +48,7 @@ ENABLE_FREESWITCH=false
 ENABLE_MRCP=false
 ENABLE_COTURN=false
 ENABLE_JANUS=false
+ENABLE_LIVEKIT=false
 ENABLE_SEARXNG=false
 ENABLE_NEO4J=false
 ENABLE_LOGSTASH=false
@@ -102,6 +103,7 @@ for arg in "$@"; do
     mrcp) ENABLE_MRCP=true ;;
     coturn) ENABLE_COTURN=true ;;
     janus) ENABLE_JANUS=true ;;
+    livekit) ENABLE_LIVEKIT=true ;;
     searxng|search) ENABLE_SEARXNG=true ;;
     neo4j) ENABLE_NEO4J=true ;;
     logstash) ENABLE_LOGSTASH=true ;;
@@ -140,7 +142,7 @@ for arg in "$@"; do
     *)
       echo "[ERROR] Unknown keyword: '${arg}'"
       echo "Allowed: stop|down postgresql|pg|mysql|oracle|kingbase|kingbase9 artemis|rabbitmq"
-      echo "        freeswitch mrcp coturn janus searxng|search neo4j logstash kibana minio rustfs prometheus grafana zipkin otelcol gotenberg"
+      echo "        freeswitch mrcp coturn janus livekit searxng|search neo4j logstash kibana minio rustfs prometheus grafana zipkin otelcol gotenberg"
       echo "        james call webrtc obs langfuse langfuse-standalone langfuse-only middleware all"
       exit 1
       ;;
@@ -160,7 +162,7 @@ TARGET="${TARGET:-all}"
 # 按当前存在的容器操作，不存在则跳过。
 # ============================================================
 if [[ "${LANGFUSE_ONLY}" == true ]]; then
-  if [[ ${ENABLE_FREESWITCH} == true || ${ENABLE_MRCP} == true || ${ENABLE_COTURN} == true || ${ENABLE_JANUS} == true \
+  if [[ ${ENABLE_FREESWITCH} == true || ${ENABLE_MRCP} == true || ${ENABLE_COTURN} == true || ${ENABLE_JANUS} == true || ${ENABLE_LIVEKIT} == true \
         || ${ENABLE_SEARXNG} == true || ${ENABLE_NEO4J} == true || ${ENABLE_LOGSTASH} == true || ${ENABLE_KIBANA} == true \
         || ${ENABLE_MINIO} == true || ${ENABLE_RUSTFS} == true || ${ENABLE_PROMETHEUS} == true || ${ENABLE_GRAFANA} == true \
         || ${ENABLE_ZIPKIN} == true || ${ENABLE_OTELCOL} == true || ${ENABLE_GOTENBERG} == true || ${ENABLE_JAMES} == true \
@@ -218,6 +220,7 @@ add_file "compose-${MQ}.yaml"
 [[ "${ENABLE_MRCP}" == true ]] && add_file compose-mrcp.yaml
 [[ "${ENABLE_COTURN}" == true ]] && add_file compose-coturn.yaml
 [[ "${ENABLE_JANUS}" == true ]] && add_file compose-janus.yaml
+[[ "${ENABLE_LIVEKIT}" == true ]] && add_file compose-livekit.yaml
 [[ "${ENABLE_SEARXNG}" == true ]] && add_file compose-searxng.yaml
 [[ "${ENABLE_NEO4J}" == true ]] && add_file compose-neo4j.yaml
 [[ "${ENABLE_LOGSTASH}" == true ]] && add_file compose-logstash.yaml
@@ -255,6 +258,7 @@ components_summary=""
 [[ "${ENABLE_MRCP}" == true ]] && components_summary="${components_summary} mrcp"
 [[ "${ENABLE_COTURN}" == true ]] && components_summary="${components_summary} coturn"
 [[ "${ENABLE_JANUS}" == true ]] && components_summary="${components_summary} janus"
+[[ "${ENABLE_LIVEKIT}" == true ]] && components_summary="${components_summary} livekit"
 [[ "${ENABLE_SEARXNG}" == true ]] && components_summary="${components_summary} searxng"
 [[ "${ENABLE_NEO4J}" == true ]] && components_summary="${components_summary} neo4j"
 [[ "${ENABLE_LOGSTASH}" == true ]] && components_summary="${components_summary} logstash"

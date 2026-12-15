@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 import org.springframework.cache.annotation.Cacheable;
@@ -34,6 +35,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import com.bytedesk.core.base.BaseRestServiceWithExport;
+import com.bytedesk.core.base.ExcelExportUtils;
 import com.bytedesk.core.constant.I18Consts;
 import com.bytedesk.core.enums.PlatformEnum;
 import com.bytedesk.core.exception.UsernameExistsException;
@@ -45,6 +47,7 @@ import com.bytedesk.core.rbac.organization.OrganizationResponseSimple;
 import com.bytedesk.core.rbac.user.UserEntity.RegisterSource;
 import com.bytedesk.core.constant.BytedeskConsts;
 import com.bytedesk.core.exception.OrganizationI18nExceptions;
+import com.bytedesk.core.utils.I18nMessageHelper;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
@@ -64,6 +67,8 @@ public class UserRestService extends BaseRestServiceWithExport<UserEntity, UserR
     private final MemberRepository memberRepository;
 
     private final BCryptPasswordEncoder passwordEncoder;
+
+    private final I18nMessageHelper i18nMessageHelper;
 
     @Override
     public Page<UserResponse> queryByOrg(UserRequest request) {
@@ -563,6 +568,65 @@ public class UserRestService extends BaseRestServiceWithExport<UserEntity, UserR
         excel.setCreatedAt(entity.getCreatedAt());
         excel.setUpdatedAt(entity.getUpdatedAt());
         return excel;
+    }
+
+    /**
+     * 用户导出 sheet 名，按请求语言翻译。
+     */
+    public String buildExportSheetName(Locale locale) {
+        return i18nMessageHelper.localize(BytedeskConsts.EXPORT_USER_SHEET, "User", locale);
+    }
+
+    /**
+     * 用户导出文件名前缀，按请求语言翻译。
+     */
+    public String buildExportFilePrefix(Locale locale) {
+        return i18nMessageHelper.localize(BytedeskConsts.EXPORT_USER_FILE_PREFIX, "User", locale);
+    }
+
+    /**
+     * 用户导出表头，按请求语言翻译。
+     */
+    public List<List<String>> buildExportHead(Locale locale) {
+        String columnPrefix = BytedeskConsts.EXPORT_USER_COLUMN_I18N_PREFIX;
+        return List.of(
+                List.of(i18nMessageHelper.localize(columnPrefix + "nickname", "Nickname", locale)),
+                List.of(i18nMessageHelper.localize(columnPrefix + "username", "Username", locale)),
+                List.of(i18nMessageHelper.localize(columnPrefix + "mobile", "Mobile", locale)),
+                List.of(i18nMessageHelper.localize(columnPrefix + "email", "Email", locale)),
+                List.of(i18nMessageHelper.localize(columnPrefix + "currentOrganization", "Current Organization", locale)),
+                List.of(i18nMessageHelper.localize(columnPrefix + "currentRoles", "Current Roles", locale)),
+                List.of(i18nMessageHelper.localize(columnPrefix + "description", "Description", locale)),
+                List.of(i18nMessageHelper.localize(columnPrefix + "enabled", "Enabled", locale)),
+                List.of(i18nMessageHelper.localize(columnPrefix + "superUser", "Super Admin", locale)),
+                List.of(i18nMessageHelper.localize(columnPrefix + "sex", "Gender", locale)),
+                List.of(i18nMessageHelper.localize(columnPrefix + "registerSource", "Register Source", locale)),
+                List.of(i18nMessageHelper.localize(columnPrefix + "createdAt", "Created At", locale)),
+                List.of(i18nMessageHelper.localize(columnPrefix + "updatedAt", "Updated At", locale)));
+    }
+
+    /**
+     * 用户导出行：UserExcel -> 单元格列表，i18n key / 角色名 / 布尔 / 枚举按请求语言翻译。
+     */
+    public List<Object> buildExportRow(UserExcel excel, Locale locale) {
+        return List.of(
+                // 昵称可能为 i18n key（如 i18n.file.assistant.name、i18n.system.notification），按请求语言翻译
+                i18nMessageHelper.localizeI18nKey(excel.getNickname(), locale),
+                i18nMessageHelper.nullableToEmpty(excel.getUsername()),
+                i18nMessageHelper.nullableToEmpty(excel.getMobile()),
+                i18nMessageHelper.nullableToEmpty(excel.getEmail()),
+                // 组织名称可能为 i18n key，与前端 translateString 对齐
+                i18nMessageHelper.localizeI18nKey(excel.getCurrentOrganizationName(), locale),
+                // 角色名称（ROLE_* / i18n.* / 自定义），逐个翻译后拼接
+                i18nMessageHelper.localizeJoinedValues(excel.getCurrentRoles(), locale),
+                // 描述可能为 i18n key（如 i18n.user.description），按请求语言翻译
+                i18nMessageHelper.localizeI18nKey(excel.getDescription(), locale),
+                i18nMessageHelper.localizeBoolean(excel.getEnabled(), BytedeskConsts.EXPORT_USER_ENABLED_I18N_PREFIX, locale),
+                i18nMessageHelper.localizeBoolean(excel.getSuperUser(), BytedeskConsts.EXPORT_USER_SUPER_USER_I18N_PREFIX, locale),
+                i18nMessageHelper.localizeEnumValue(excel.getSex(), BytedeskConsts.EXPORT_USER_SEX_I18N_PREFIX, locale),
+                i18nMessageHelper.localizeEnumValue(excel.getRegisterSource(), BytedeskConsts.EXPORT_USER_REGISTER_SOURCE_I18N_PREFIX, locale),
+                ExcelExportUtils.formatExportDateTime(excel.getCreatedAt()),
+                ExcelExportUtils.formatExportDateTime(excel.getUpdatedAt()));
     }
 
     @Override

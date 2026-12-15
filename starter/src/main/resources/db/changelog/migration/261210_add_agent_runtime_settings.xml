@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="261210-1-agent-capability" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <tableExists tableName="bytedesk_ai_robot"/>
+            <not><columnExists tableName="bytedesk_ai_robot" columnName="agent_capability"/></not>
+        </preConditions>
+        <addColumn tableName="bytedesk_ai_robot">
+            <column name="agent_capability" type="varchar(32)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261210-2-workgroup-guardrails-enabled" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <tableExists tableName="bytedesk_ai_robot_routing_settings"/>
+            <not><columnExists tableName="bytedesk_ai_robot_routing_settings" columnName="guardrails_enabled"/></not>
+        </preConditions>
+        <addColumn tableName="bytedesk_ai_robot_routing_settings">
+            <column name="guardrails_enabled" type="boolean" defaultValueBoolean="false"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261210-3-workgroup-guardrail-agent-uids" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <tableExists tableName="bytedesk_ai_robot_routing_settings"/>
+            <not><columnExists tableName="bytedesk_ai_robot_routing_settings" columnName="guardrail_agent_uids"/></not>
+        </preConditions>
+        <addColumn tableName="bytedesk_ai_robot_routing_settings">
+            <column name="guardrail_agent_uids" type="clob"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261210-4-workgroup-insight-agent-uids" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <tableExists tableName="bytedesk_ai_robot_routing_settings"/>
+            <not><columnExists tableName="bytedesk_ai_robot_routing_settings" columnName="insight_agent_uids"/></not>
+        </preConditions>
+        <addColumn tableName="bytedesk_ai_robot_routing_settings">
+            <column name="insight_agent_uids" type="clob"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261210-5-agent-domain" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <tableExists tableName="bytedesk_ai_robot"/>
+            <not><columnExists tableName="bytedesk_ai_robot" columnName="agent_domain"/></not>
+        </preConditions>
+        <addColumn tableName="bytedesk_ai_robot">
+            <column name="agent_domain" type="varchar(32)"/>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

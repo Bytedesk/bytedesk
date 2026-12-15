@@ -13,15 +13,16 @@
  */
 package com.bytedesk.starter.controller;
 
-import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.bytedesk.core.config.properties.BytedeskProperties;
 import com.bytedesk.core.utils.JsonResult;
 import com.bytedesk.starter.service.PageTemplateService;
 
-import lombok.AllArgsConstructor;
+import lombok.RequiredArgsConstructor;
 // import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -30,23 +31,27 @@ import lombok.AllArgsConstructor;
  * @author
  */
 // @Slf4j
-@AllArgsConstructor
+@RequiredArgsConstructor
 @RestController
 @RequestMapping("/temp")
 public class PageTemplateController {
 
-    private PageTemplateService pageTemplateService;
+    private final PageTemplateService pageTemplateService;
+
+    private final BytedeskProperties bytedeskProperties;
 
     /**
      * generate html static file
      * 模板静态化（开发阶段使用，仅超级管理员可触发）
      * http://127.0.0.1:9003/temp/static
-     * 
-     * @return
+     * Returns a ResponseEntity containing a JsonResult indicating the outcome of the staticization process.
+     * @return ResponseEntity with JsonResult indicating success or error
      */
-    @PreAuthorize("hasRole('SUPER')")
     @GetMapping("/static")
-    public JsonResult<?> staticize() {
+    public ResponseEntity<JsonResult<?>> staticize() {
+        if (!bytedeskProperties.getDebug()) {
+			return ResponseEntity.ok(JsonResult.error("Service is not available"));
+		}
         // single default zh-CN legacy generation
         pageTemplateService.toHtml("index");
         // pages
@@ -105,7 +110,7 @@ public class PageTemplateController {
         pageTemplateService.toHtmlMulti("features/cli");
         pageTemplateService.toHtmlMulti("features/skill");
         
-        return JsonResult.success("generate html success (multi-language)", 200, true);
+        return ResponseEntity.ok(JsonResult.success("generate html success (multi-language)", 200, true));
     }
 
 }

@@ -25,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import com.bytedesk.core.enums.ChannelEnum;
+import com.bytedesk.core.exception.ApiException;
 import com.bytedesk.core.exception.MemberForceLogoutException;
 import com.bytedesk.core.exception.OrgMaxMembersExceededException;
 import com.bytedesk.core.member.MemberRepository;
@@ -108,6 +109,18 @@ public class AuthService {
 
     public UserEntity getCurrentUser() {
         return getUser();
+    }
+
+    /**
+     * 当前登录用户，未登录时直接抛出 401（LOGIN_REQUIRED）。
+     * 适用于所有接口都要求登录态的场景，省去每个 Controller 重复判空。
+     */
+    public UserEntity requireUser() {
+        UserEntity user = getUser();
+        if (user == null || user.getUid() == null || user.getUid().isBlank()) {
+            throw new ApiException(401, "LOGIN_REQUIRED", "请先登录");
+        }
+        return user;
     }
 
     /**

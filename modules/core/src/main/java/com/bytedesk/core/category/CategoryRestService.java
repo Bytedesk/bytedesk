@@ -146,6 +146,11 @@ public class CategoryRestService extends BaseRestService<CategoryEntity, Categor
                 level, platform);
     }
 
+    public Optional<CategoryEntity> findByNameAndTypeAndOrgUidAndLevelAndPlatform(String name, String type,
+            String orgUid, String level, String platform) {
+        return categoryRepository.findByNameAndTypeAndOrgUidAndLevelAndPlatform(name, type, orgUid, level, platform);
+    }
+
     /**
      * 按 uid 集合批量查询未删除分类，用于一次性校验工单分类设置等场景。
      */

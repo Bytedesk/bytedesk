@@ -13,6 +13,9 @@
  */
 package com.bytedesk.ai.robot.settings;
 
+import java.util.List;
+import java.util.Map;
+
 import com.bytedesk.ai.robot.RobotProtobuf;
 import com.bytedesk.core.base.BaseResponse;
 import jakarta.persistence.Embeddable;
@@ -54,5 +57,12 @@ public class RobotRoutingSettingsResponse extends BaseResponse {
 
     @ManyToOne(fetch = FetchType.LAZY)
     private RobotProtobuf robot;
+
+    @Builder.Default
+    private Boolean guardrailsEnabled = false;
+
+    private List<String> guardrailAgentUids;
+
+    private Map<String, String> insightAgentUids;
 
 }

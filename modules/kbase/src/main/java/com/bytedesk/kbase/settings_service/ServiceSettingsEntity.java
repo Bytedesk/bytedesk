@@ -155,6 +155,13 @@ public class ServiceSettingsEntity extends BaseEntity {
     @Column(name = "require_login")
     private Boolean requireLogin = false;
 
+    @Builder.Default
+    @Column(name = "embed_domain_whitelist_enabled")
+    private Boolean embedDomainWhitelistEnabled = false;
+
+    @Column(name = "embed_domain_whitelist", columnDefinition = TypeConsts.COLUMN_TYPE_TEXT)
+    private String embedDomainWhitelist;
+
     // 防骚扰验证开关，自定义验证规则: 1. 访问频率 2. 发消息时间间隔
     @NotNull
     @Builder.Default

@@ -18,7 +18,7 @@ PROJECT_NAME="${PROJECT_NAME:-bytedesk}"
 # 核心中间件（默认自动包含，显式写也不报错）：
 #   redis | elasticsearch(别名 es)
 # 组件（任意组合）：
-#   freeswitch | mrcp | coturn | janus
+#   freeswitch | mrcp | coturn | janus | livekit
 #   searxng(别名 search) | neo4j | logstash | kibana | minio | rustfs
 #   prometheus | grafana | zipkin | otelcol(别名 opentelemetry) | gotenberg(文件预览转换)
 #   james(私有邮件服务器，自动创建 JAMES_DOMAIN/JAMES_USERNAME 对应的邮件域与账号)
@@ -66,6 +66,7 @@ ENABLE_FREESWITCH=false
 ENABLE_MRCP=false
 ENABLE_COTURN=false
 ENABLE_JANUS=false
+ENABLE_LIVEKIT=false
 ENABLE_SEARXNG=false
 ENABLE_NEO4J=false
 ENABLE_LOGSTASH=false
@@ -123,6 +124,7 @@ for arg in "$@"; do
     mrcp) ENABLE_MRCP=true ;;
     coturn) ENABLE_COTURN=true ;;
     janus) ENABLE_JANUS=true ;;
+    livekit) ENABLE_LIVEKIT=true ;;
     searxng|search) ENABLE_SEARXNG=true ;;
     neo4j) ENABLE_NEO4J=true ;;
     logstash) ENABLE_LOGSTASH=true ;;
@@ -157,7 +159,7 @@ for arg in "$@"; do
     *)
       echo "[ERROR] Unknown keyword: '${arg}'"
       echo "Allowed: postgresql|pg|mysql|oracle|kingbase|kingbase9 artemis|rabbitmq redis|elasticsearch|es"
-      echo "        freeswitch mrcp coturn janus searxng|search neo4j logstash kibana minio rustfs prometheus grafana zipkin otelcol gotenberg"
+      echo "        freeswitch mrcp coturn janus livekit searxng|search neo4j logstash kibana minio rustfs prometheus grafana zipkin otelcol gotenberg"
       echo "        james call webrtc obs langfuse langfuse-standalone middleware all"
       exit 1
       ;;
@@ -240,6 +242,7 @@ add_file "compose-${MQ}.yaml"
 [[ "${ENABLE_MRCP}" == true ]] && add_file compose-mrcp.yaml
 [[ "${ENABLE_COTURN}" == true ]] && add_file compose-coturn.yaml
 [[ "${ENABLE_JANUS}" == true ]] && add_file compose-janus.yaml
+[[ "${ENABLE_LIVEKIT}" == true ]] && add_file compose-livekit.yaml
 [[ "${ENABLE_SEARXNG}" == true ]] && add_file compose-searxng.yaml
 [[ "${ENABLE_NEO4J}" == true ]] && add_file compose-neo4j.yaml
 [[ "${ENABLE_LOGSTASH}" == true ]] && add_file compose-logstash.yaml
@@ -793,6 +796,7 @@ components_summary=""
 [[ "${ENABLE_MRCP}" == true ]] && components_summary="${components_summary} mrcp"
 [[ "${ENABLE_COTURN}" == true ]] && components_summary="${components_summary} coturn"
 [[ "${ENABLE_JANUS}" == true ]] && components_summary="${components_summary} janus"
+[[ "${ENABLE_LIVEKIT}" == true ]] && components_summary="${components_summary} livekit"
 [[ "${ENABLE_SEARXNG}" == true ]] && components_summary="${components_summary} searxng"
 [[ "${ENABLE_LOGSTASH}" == true ]] && components_summary="${components_summary} logstash"
 [[ "${ENABLE_KIBANA}" == true ]] && components_summary="${components_summary} kibana"

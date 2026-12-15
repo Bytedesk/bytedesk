@@ -27,6 +27,11 @@ DeepSeek **模型列表**（`GET /models`）。返回当前可用模型及其机
 | 方法 | 路径 | 响应 |
 | --- | --- | --- |
 | GET | `/deepseek/models` | `JsonResult<DeepseekModelListResponse>` |
+| POST | `/api/v1/provider/deepseek/models/sync?providerUid=...` | 拉取并仅新增本地不存在的模型，返回新增数量 |
+| GET | `/api/v1/provider/deepseek/models/missing?providerUid=...` | 预览本地存在但上游未返回的模型 |
+| POST | `/api/v1/provider/deepseek/models/delete-missing?providerUid=...` | 请求体为确认删除的 `{uid, name}` 数组；重新查询上游并核对名称后软删除仍缺失的模型 |
+
+管理端接口要求已配置的提供商 API Key 和 `LLM_PROVIDER_READ`，同步还需 `LLM_MODEL_CREATE`，预览及删除需 `LLM_MODEL_DELETE`。组织级提供商仅允许本组织用户或超级管理员操作，平台级提供商仅允许超级管理员操作。同步不覆盖、删除或恢复已有记录（包括软删除记录）；缺失模型只在手动确认后删除。上游返回空列表或无效列表时拒绝操作，防止误删。模型的 ID 和展示名称分别映射到 `name` 和 `nickname`，其余上游元数据目前不存入模型实体。
 
 ### 关键字段
 

@@ -16,7 +16,7 @@ import org.springframework.ai.tool.definition.ToolDefinition;
 
 import com.bytedesk.ai.robot.RobotLlm;
 import com.bytedesk.ai.robot.RobotProtobuf;
-import com.bytedesk.ai.tool.utils.RobotToolCallbackResolver;
+import com.bytedesk.ai.utils.RobotToolCallbackResolver;
 import com.bytedesk.core.message.MessageProtobuf;
 import com.bytedesk.core.message.content.RobotContent;
 import com.bytedesk.core.thread.ThreadProtobuf;
@@ -127,6 +127,36 @@ class BaseSpringAIServiceToolContextTest {
     }
 
     @Test
+    void shouldUseThreadUidAsConversationIdSoForcedNewThreadDoesNotInheritTopicMemory() {
+        // 同一 topic 下 forceNewThread 新建的会话 thread.uid 不同：记忆键必须取 uid，避免新会话继承旧会话 AI 记忆
+        String sharedTopic = "org/robot/" + ROBOT_UID + "/visitor_001";
+        MessageProtobuf threadA = MessageProtobuf.builder()
+                .uid(MESSAGE_UID)
+                .thread(ThreadProtobuf.builder().uid("th_a").topic(sharedTopic).build())
+                .build();
+        MessageProtobuf threadB = MessageProtobuf.builder()
+                .uid(MESSAGE_UID)
+                .thread(ThreadProtobuf.builder().uid("th_b").topic(sharedTopic).build())
+                .build();
+
+        assertThat(service.conversationId(threadA)).isEqualTo("th_a");
+        assertThat(service.conversationId(threadB)).isEqualTo("th_b");
+    }
+
+    @Test
+    void shouldFallBackToTopicAsConversationIdWhenThreadUidMissing() {
+        // 存量数据/异常路径未携带 thread.uid 时回退 topic，不中断请求
+        MessageProtobuf legacy = MessageProtobuf.builder()
+                .uid(MESSAGE_UID)
+                .thread(ThreadProtobuf.builder().topic("org/robot/" + ROBOT_UID + "/visitor_001").build())
+                .build();
+
+        assertThat(service.conversationId(legacy)).isEqualTo("org/robot/" + ROBOT_UID + "/visitor_001");
+        assertThat(service.conversationId(null)).isNull();
+        assertThat(service.conversationId(MessageProtobuf.builder().uid(MESSAGE_UID).build())).isNull();
+    }
+
+    @Test
     void shouldNotDuplicateToolCallbacksInDefaultOptionsWhenPromptCarriesTools() {
         // 回归：Spring AI 合并 ChatOptions 时对 toolCallbacks 是 addAll 拼接而非覆盖。
         // 若 createChatClient 把带工具的 prompt options 原样再塞进 defaultOptions，
@@ -183,6 +213,10 @@ class BaseSpringAIServiceToolContextTest {
         <T extends ToolCallingChatOptions> T apply(T options, RobotLlm llm, RobotProtobuf robot,
                 MessageProtobuf message) {
             return applyRobotToolCallbacks(options, llm, robot, message);
+        }
+
+        String conversationId(MessageProtobuf message) {
+            return extractConversationId(message);
         }
 
         @Override

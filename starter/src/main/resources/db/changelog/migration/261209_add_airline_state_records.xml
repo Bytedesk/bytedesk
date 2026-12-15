@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="261209-create-airline-state-records" author="copilot">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="bytedesk_airline_state_record"/>
+            </not>
+        </preConditions>
+        <createTable tableName="bytedesk_airline_state_record">
+            <column name="thread_uid" type="VARCHAR(64)"><constraints nullable="false"/></column>
+            <column name="record_type" type="VARCHAR(32)"><constraints nullable="false"/></column>
+            <column name="item_index" type="INT"><constraints nullable="false"/></column>
+            <column name="part_index" type="INT"><constraints nullable="false"/></column>
+            <column name="part_count" type="INT"><constraints nullable="false"/></column>
+            <column name="state_part" type="VARCHAR(4000)"><constraints nullable="false"/></column>
+        </createTable>
+        <addPrimaryKey tableName="bytedesk_airline_state_record"
+            columnNames="thread_uid,record_type,item_index,part_index" constraintName="pk_airline_state_record"/>
+    </changeSet>
+</databaseChangeLog>

@@ -13,7 +13,14 @@ chatUrl: 'https://www.weiyuai.cn/chat?org=df_org_uid&t=1&sid=df_wg_uid&',
 
 
 <!-- bytedesk.com -->
-<script src="https://www.weiyuai.cn/embed/bytedesk-web.js"></script>
+<script>
+  // 本地开发（localhost/127.0.0.1）加载同源静态资源，其他环境保持官方域名
+  const isBytedeskLocalHost = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+  const bytedeskAssetBaseUrl = isBytedeskLocalHost ? '' : 'https://www.weiyuai.cn';
+  document.write('<script src="' + bytedeskAssetBaseUrl + '/embed/bytedesk-web.js"><\/script>');
+  // 聊天页面必须与 SDK 版本匹配，否则 ChatHeader 的窗口控制按钮参数不会生效
+  const bytedeskChatBaseUrl = bytedeskAssetBaseUrl + '/chat';
+</script>
 <script>
   const bytedeskThemePalette = {
     light: {
@@ -47,10 +54,16 @@ chatUrl: 'https://www.weiyuai.cn/chat?org=df_org_uid&t=1&sid=df_wg_uid&',
   const getThemeSignature = (theme) => [theme.mode, theme.backgroundColor, theme.textColor].join('|');
 
   const baseConfig = {
-    baseUrl: 'https://www.weiyuai.cn/chat',
+    // SDK 通过 htmlUrl 决定 iframe 聊天页面地址（不接受 baseUrl）
+    htmlUrl: bytedeskChatBaseUrl,
     placement: 'bottom-right',
     autoPopup: false,
     showToggleViewModeButton: true,
+    showCenterMaximizeButton: true,
+    showMaximizeButton: false,
+    showMinimizeButton: true,
+    showCloseButton: true,
+    showHistoryButton: false,
     inviteConfig: {
       show: false,
       text: '${inviteText?trim}',

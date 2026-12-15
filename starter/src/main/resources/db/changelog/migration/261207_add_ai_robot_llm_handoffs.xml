@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        airline 航空客服演示内容落库（规划 docs/plans/2026-11-23-airline-db-content-and-human-handoff-plan.md §2.1 / §2.7.1）：
+        - bytedesk_ai_robot.llm_handoffs：RobotLlm.handoffs 列表列，与既有 llm_tools 同构
+          （StringListConverter 逗号分隔；@Builder.Default 空 ArrayList，列可空、无默认值，NULL 经转换器读为空列表）
+        - bytedesk_ai_robot 由 Hibernate ddl-auto=update 依据实体生成，无独立建表脚本，本 changeset 兜底加列；
+          preConditions columnExists 保证已被 ddl-auto 自动加过列的环境 MARK_RAN，不重复加列
+        跨库兼容：addColumn 为标准标签（MySQL/PostgreSQL/H2/Oracle/KingBase），不使用原生 SQL。
+    -->
+
+    <changeSet id="261207-10-add-ai-robot-llm-handoffs" author="copilot">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="bytedesk_ai_robot"/>
+            <not>
+                <columnExists tableName="bytedesk_ai_robot" columnName="llm_handoffs"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="bytedesk_ai_robot">
+            <column name="llm_handoffs" type="clob"/>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

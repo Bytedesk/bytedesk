@@ -15,7 +15,6 @@
 package com.bytedesk.starter.controller;
 
 import java.util.Collections;
-import java.util.Map;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -26,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.bytedesk.core.config.properties.BytedeskProperties;
 import com.bytedesk.core.message.MessageProtobuf;
 import com.bytedesk.core.uid.utils.NetUtils;
 import com.bytedesk.core.utils.JsonResult;
@@ -49,28 +49,45 @@ public class HelloMvcController {
 
 	Counter visitCounter;
 
-	public HelloMvcController(MeterRegistry registry) {
+	private final BytedeskProperties bytedeskProperties;
+
+	public HelloMvcController(MeterRegistry registry, BytedeskProperties bytedeskProperties) {
+		this.bytedeskProperties = bytedeskProperties;
 		visitCounter = Counter.builder("visit_counter")
 				.description("Number of visits to the site")
 				.register(registry);
 	}
 
+	private boolean isDebugDisabled() {
+		return !Boolean.TRUE.equals(bytedeskProperties.getDebug());
+	}
+
+	private ResponseEntity<?> debugDisabledResponse() {
+		return ResponseEntity.ok(JsonResult.error("Service is not available"));
+	}
+
 	// http://127.0.0.1:9003/hello
 	@GetMapping("")
 	@Operation(summary = "hello world test")
-	public Map<String, Object> greeting() {
+	public ResponseEntity<?> greeting() {
+		if (isDebugDisabled()) {
+			return debugDisabledResponse();
+		}
 		visitCounter.increment();
 		log.error("log error");
 		log.warn("log warn");
 		log.info("log info");
 		log.debug("log debug");
 		log.trace("log trace");
-		return Collections.singletonMap("message", "Hello, World");
+		return ResponseEntity.ok(Collections.singletonMap("message", "Hello, World"));
 	}
 
 	// http://127.0.0.1:9003/hello/visits
 	@GetMapping("/visits")
 	public ResponseEntity<?> visitCount() {
+		if (isDebugDisabled()) {
+			return debugDisabledResponse();
+		}
 		visitCounter.increment();
 		return ResponseEntity.ok(JsonResult.success("visitor counts", visitCounter.count()));
 	}
@@ -82,9 +99,12 @@ public class HelloMvcController {
 	 * @return
 	 */
 	@GetMapping("/set/session")
-	public Object setSession(HttpServletRequest request, @RequestParam(value = "uid") final String uid) {
+	public ResponseEntity<?> setSession(HttpServletRequest request, @RequestParam(value = "uid") final String uid) {
+		if (isDebugDisabled()) {
+			return debugDisabledResponse();
+		}
 		request.getSession().setAttribute("uid", uid);
-		return request.getSession().getAttribute("uid");
+		return ResponseEntity.ok(request.getSession().getAttribute("uid"));
 	}
 
 	/**
@@ -94,8 +114,11 @@ public class HelloMvcController {
 	 * @return
 	 */
 	@GetMapping("/get/session")
-	public Object getSession(HttpServletRequest request) {
-		return request.getSession().getAttribute("uid");
+	public ResponseEntity<?> getSession(HttpServletRequest request) {
+		if (isDebugDisabled()) {
+			return debugDisabledResponse();
+		}
+		return ResponseEntity.ok(request.getSession().getAttribute("uid"));
 	}
 
 	/**
@@ -106,41 +129,59 @@ public class HelloMvcController {
 	 */
 	@GetMapping("/host")
 	public ResponseEntity<?> getHost() {
+		if (isDebugDisabled()) {
+			return debugDisabledResponse();
+		}
 		String host = NetUtils.getLocalAddress();
 		return ResponseEntity.ok(JsonResult.success("host", host));
 	}
 
 	@GetMapping("/user")
 	@PreAuthorize("hasRole('USER') or hasRole('ADMIN') or hasRole('SUPER')")
-	public String userAccess() {
-		return "User Content.";
+	public ResponseEntity<?> userAccess() {
+		if (isDebugDisabled()) {
+			return debugDisabledResponse();
+		}
+		return ResponseEntity.ok("User Content.");
 	}
 
 	@GetMapping("/admin")
 	@PreAuthorize("hasRole('ADMIN')")
-	public String moderatorAccess() {
-		return "Admin Board.";
+	public ResponseEntity<?> moderatorAccess() {
+		if (isDebugDisabled()) {
+			return debugDisabledResponse();
+		}
+		return ResponseEntity.ok("Admin Board.");
 	}
 
 	@GetMapping("/super")
 	@PreAuthorize("hasRole('SUPER')")
-	public String superAccess() {
-		return "Super Board.";
+	public ResponseEntity<?> superAccess() {
+		if (isDebugDisabled()) {
+			return debugDisabledResponse();
+		}
+		return ResponseEntity.ok("Super Board.");
 	}
 
 	// http://127.0.0.1:9003/hello/callback
 	@PostMapping("/callback")
 	public ResponseEntity<?> getCallback(@RequestBody String requestBody) {
+		if (isDebugDisabled()) {
+			return debugDisabledResponse();
+		}
 		log.info("hello callback {}", requestBody);
 		return ResponseEntity.ok(JsonResult.success("callback", requestBody));
 	}
 
 	// http://127.0.0.1:9003/hello/local/time
 	@GetMapping("/local/time")
-	public MessageProtobuf getExampleMessage() {
+	public ResponseEntity<?> getExampleMessage() {
+		if (isDebugDisabled()) {
+			return debugDisabledResponse();
+		}
 		MessageProtobuf message = new MessageProtobuf();
 		message.setContent("Hello, World!");
-		return message;
+		return ResponseEntity.ok(message);
 	}
 
 	// https://spring.io/guides/gs/rest-service-cors

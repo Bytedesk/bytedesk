@@ -27,6 +27,11 @@ Reuses the DeepSeek root-package configuration (`spring.ai.deepseek.api-key` / `
 | Method | Path | Response |
 | --- | --- | --- |
 | GET | `/deepseek/models` | `JsonResult<DeepseekModelListResponse>` |
+| POST | `/api/v1/provider/deepseek/models/sync?providerUid=...` | Add missing local models, returning the number added |
+| GET | `/api/v1/provider/deepseek/models/missing?providerUid=...` | Preview local models absent from the upstream list |
+| POST | `/api/v1/provider/deepseek/models/delete-missing?providerUid=...` | Recheck upstream and model names, then soft-delete the confirmed `{uid, name}` entries |
+
+Admin endpoints require a configured provider API key and `LLM_PROVIDER_READ`; sync also requires `LLM_MODEL_CREATE`, and preview and deletion require `LLM_MODEL_DELETE`. Organization providers are limited to users in that organization or superusers, and platform providers to superusers. Sync does not overwrite, delete, or restore existing records, including soft-deleted models. Missing models are deleted only after manual confirmation. Empty or invalid upstream lists are rejected to prevent accidental deletion. Model ID and display name map to `name` and `nickname`; other upstream metadata is not persisted.
 
 ### Notable fields
 

@@ -44,6 +44,10 @@ public class RobotResponse extends BaseResponse {
 
     private String type;
 
+    private String agentCapability;
+
+    private String agentDomain;
+
     /**
      * Robot settings (loaded from settings entity)
      */

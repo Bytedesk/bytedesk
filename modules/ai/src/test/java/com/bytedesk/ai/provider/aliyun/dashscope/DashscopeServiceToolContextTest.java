@@ -27,7 +27,7 @@ import com.bytedesk.ai.robot.RobotProtobuf;
 import com.bytedesk.ai.service.ChatTokenUsage;
 import com.bytedesk.ai.service.SseMessageHelper;
 import com.bytedesk.ai.service.TokenUsageHelper;
-import com.bytedesk.ai.tool.utils.RobotToolCallbackResolver;
+import com.bytedesk.ai.utils.RobotToolCallbackResolver;
 import com.bytedesk.core.message.MessageProtobuf;
 import com.bytedesk.core.thread.ThreadProtobuf;
 

@@ -42,7 +42,7 @@ import com.bytedesk.ai.robot.RobotLlm;
 import com.bytedesk.ai.robot.RobotProtobuf;
 import com.bytedesk.ai.service.TokenUsageHelper;
 import com.bytedesk.ai.springai.config.AcceptEncodingIdentityRestClientCustomizer;
-import com.bytedesk.ai.tool.utils.RobotToolCallbackResolver;
+import com.bytedesk.ai.utils.RobotToolCallbackResolver;
 import com.bytedesk.core.message.MessageProtobuf;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;

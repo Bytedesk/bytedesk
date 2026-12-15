@@ -2,6 +2,7 @@ package com.bytedesk.service.workgroup_settings;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -22,6 +23,8 @@ import com.bytedesk.ai.robot.settings.RobotRoutingSettingsRequest;
 import com.bytedesk.ai.robot.settings.RobotRoutingSettingsService;
 import com.bytedesk.ai.robot.RobotEntity;
 import com.bytedesk.ai.robot.RobotRepository;
+import com.bytedesk.ai.robot.enums.RobotAgentCapabilityEnum;
+import com.bytedesk.ai.robot.enums.RobotTypeEnum;
 import com.bytedesk.core.base.BaseRestService;
 import com.bytedesk.core.base.BaseEntity;
 import com.bytedesk.core.tag.TagRestService;
@@ -209,11 +212,13 @@ public class WorkgroupSettingsRestService
         // create 场景：不将 robotUid 解析成 RobotEntity，统一使用 Entity.fromRequest 风格
         RobotRoutingSettingsEntity rrs = RobotRoutingSettingsEntity.fromRequest(request.getRobotRoutingSettings());
         applyRobotUidToEntity(request.getRobotRoutingSettings(), rrs);
+        applyAgentAssignments(request.getRobotRoutingSettings(), rrs, orgUid);
         rrs.setUid(uidUtils.getUid());
         syncOrgUser(rrs, orgUid, userUid);
         entity.setRobotSettings(rrs);
         RobotRoutingSettingsEntity rrsDraft = RobotRoutingSettingsEntity.fromRequest( request.getRobotRoutingSettings());
         applyRobotUidToEntity(request.getRobotRoutingSettings(), rrsDraft);
+        applyAgentAssignments(request.getRobotRoutingSettings(), rrsDraft, orgUid);
         rrsDraft.setUid(uidUtils.getUid());
         syncOrgUser(rrsDraft, orgUid, userUid);
         entity.setDraftRobotSettings(rrsDraft);
@@ -486,15 +491,29 @@ public class WorkgroupSettingsRestService
             if (draft == null) {
                 draft = RobotRoutingSettingsEntity.fromRequest(request.getRobotRoutingSettings());
                 applyRobotUidToEntity(request.getRobotRoutingSettings(), draft);
+                applyAgentAssignments(request.getRobotRoutingSettings(), draft, entity.getOrgUid());
                 draft.setUid(uidUtils.getUid());
                 entity.setDraftRobotSettings(draft);
                 // 
             } else {
                 String originalUid = draft.getUid();
+                boolean previousGuardrailsEnabled = Boolean.TRUE.equals(draft.getGuardrailsEnabled());
+                List<String> previousGuardrailAgentUids = copyList(draft.getGuardrailAgentUids());
+                Map<String, String> previousInsightAgentUids = copyMap(draft.getInsightAgentUids());
                 // 先用 mapper 覆盖简单字段
                 modelMapper.map(request.getRobotRoutingSettings(), draft);
+                if (request.getRobotRoutingSettings().getGuardrailsEnabled() == null) {
+                    draft.setGuardrailsEnabled(previousGuardrailsEnabled);
+                }
+                if (request.getRobotRoutingSettings().getGuardrailAgentUids() == null) {
+                    draft.setGuardrailAgentUids(previousGuardrailAgentUids);
+                }
+                if (request.getRobotRoutingSettings().getInsightAgentUids() == null) {
+                    draft.setInsightAgentUids(previousInsightAgentUids);
+                }
                 // 再根据 robotUid 解析为 RobotEntity 进行关联
                 applyRobotUidToEntity(request.getRobotRoutingSettings(), draft);
+                applyAgentAssignments(request.getRobotRoutingSettings(), draft, entity.getOrgUid());
                 draft.setUid(originalUid);
             }
             entity.setHasUnpublishedChanges(true);
@@ -1038,6 +1057,12 @@ public class WorkgroupSettingsRestService
                     ? new ArrayList<>(sourceSettings.getTriggerKeywords())
                     : new ArrayList<>());
             RobotToAgentSettingsEntity.ensureDefaults(targetSettings);
+        } else if (source instanceof RobotRoutingSettingsEntity && target instanceof RobotRoutingSettingsEntity) {
+            messageLeaveSettingsHelper.copyPropertiesExcludingIds(source, target);
+            RobotRoutingSettingsEntity sourceSettings = (RobotRoutingSettingsEntity) source;
+            RobotRoutingSettingsEntity targetSettings = (RobotRoutingSettingsEntity) target;
+            targetSettings.setGuardrailAgentUids(copyList(sourceSettings.getGuardrailAgentUids()));
+            targetSettings.setInsightAgentUids(copyMap(sourceSettings.getInsightAgentUids()));
         } else {
             messageLeaveSettingsHelper.copyPropertiesExcludingIds(source, target);
         }
@@ -1063,6 +1088,89 @@ public class WorkgroupSettingsRestService
         RobotEntity robot = robotRepository.findByUid(robotUid)
                 .orElseThrow(() -> new RuntimeException("Robot not found by uid: " + robotUid));
         target.setRobot(robot);
+    }
+
+    private void applyAgentAssignments(RobotRoutingSettingsRequest request, RobotRoutingSettingsEntity target,
+            String orgUid) {
+        if (request == null || target == null) {
+            return;
+        }
+        if (request.getGuardrailAgentUids() != null) {
+            List<String> uids = normalizeUids(request.getGuardrailAgentUids(), "guardrailAgentUids");
+            uids.forEach(uid -> requireAgentCapability(uid, orgUid, RobotAgentCapabilityEnum.GUARDRAIL));
+            target.setGuardrailAgentUids(uids);
+        }
+        if (request.getInsightAgentUids() != null) {
+            Map<String, String> assignments = new LinkedHashMap<>(request.getInsightAgentUids());
+            assignments.forEach((role, uid) -> {
+                RobotAgentCapabilityEnum capability = insightCapability(role);
+                if (!StringUtils.hasText(uid)) {
+                    throw new IllegalArgumentException("insightAgentUids contains an empty agent UID");
+                }
+                requireAgentCapability(uid, orgUid, capability);
+            });
+            target.setInsightAgentUids(assignments);
+        }
+        if (Boolean.TRUE.equals(target.getGuardrailsEnabled())
+                && (target.getGuardrailAgentUids() == null || target.getGuardrailAgentUids().isEmpty())) {
+            throw new IllegalArgumentException("guardrailAgentUids is required when guardrails are enabled");
+        }
+    }
+
+    private List<String> normalizeUids(List<String> uids, String fieldName) {
+        List<String> normalized = new ArrayList<>();
+        for (String uid : uids) {
+            if (!StringUtils.hasText(uid)) {
+                throw new IllegalArgumentException(fieldName + " contains an empty UID");
+            }
+            if (normalized.contains(uid)) {
+                throw new IllegalArgumentException(fieldName + " contains duplicate UID: " + uid);
+            }
+            normalized.add(uid);
+        }
+        return normalized;
+    }
+
+    private RobotAgentCapabilityEnum insightCapability(String role) {
+        if (!StringUtils.hasText(role)) {
+            throw new IllegalArgumentException("insightAgentUids contains an empty role");
+        }
+        try {
+            RobotAgentCapabilityEnum capability = RobotAgentCapabilityEnum.valueOf(role);
+            if (capability == RobotAgentCapabilityEnum.MOOD
+                    || capability == RobotAgentCapabilityEnum.CATEGORY
+                    || capability == RobotAgentCapabilityEnum.HUMAN_REQUEST) {
+                return capability;
+            }
+        } catch (IllegalArgumentException ignored) {
+            // Replaced below with a stable validation error.
+        }
+        throw new IllegalArgumentException("Unsupported insight role: " + role);
+    }
+
+    private void requireAgentCapability(String uid, String orgUid, RobotAgentCapabilityEnum capability) {
+        if (!StringUtils.hasText(orgUid)) {
+            throw new IllegalArgumentException("Organization is required to configure agent assignments");
+        }
+        RobotEntity robot = robotRepository.findByUid(uid)
+                .orElseThrow(() -> new IllegalArgumentException("Agent not found: " + uid));
+        if (robot.isDeleted()
+                || !orgUid.equals(robot.getOrgUid())
+                || !RobotTypeEnum.LLM.name().equals(robot.getType())
+                || !capability.name().equals(robot.getAgentCapability())
+                || robot.getLlm() == null
+                || !Boolean.TRUE.equals(robot.getLlm().getEnabled())) {
+            throw new IllegalArgumentException("Agent is not an enabled " + capability + " agent in this organization: "
+                    + uid);
+        }
+    }
+
+    private List<String> copyList(List<String> values) {
+        return values == null ? new ArrayList<>() : new ArrayList<>(values);
+    }
+
+    private Map<String, String> copyMap(Map<String, String> values) {
+        return values == null ? new LinkedHashMap<>() : new LinkedHashMap<>(values);
     }
 
     private WebrtcSettingsEntity mapWebrtcSettingsFromRequest(WebrtcSettingsRequest request) {

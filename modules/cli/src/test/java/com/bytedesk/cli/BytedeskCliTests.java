@@ -10,6 +10,7 @@ import java.net.InetSocketAddress;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 
@@ -117,6 +118,110 @@ class BytedeskCliTests {
 			assertTrue(runtime.stdout().contains("Login failed"));
 			assertTrue(runtime.stdout().contains("OPEN"));
 		}
+	}
+
+	@Test
+	void shouldExposeTicketQueryByUidAsJsonCliAction() throws Exception {
+		try (FakeApiServer server = new FakeApiServer()) {
+			AtomicReference<String> authorization = new AtomicReference<>();
+			AtomicReference<String> query = new AtomicReference<>();
+			server.add("/api/v1/ticket/query/uid", exchange -> {
+				authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
+				query.set(exchange.getRequestURI().getQuery());
+				server.json(exchange, "{\"message\":\"success\",\"code\":200,\"data\":{\"uid\":\"ticket-1\",\"title\":\"Login failed\"}}");
+			});
+			TestRuntime runtime = new TestRuntime();
+			runtime.configStore.put(HttpApiClient.SERVER_KEY, server.baseUrl());
+			runtime.configStore.put(HttpApiClient.TOKEN_KEY, "token-123");
+
+			int exitCode = runtime.createCli().run(new String[] {
+				"--format=json", "ticket", "ticket_query_by_uid", "--uid", "ticket-1", "--org", "org-1"
+			});
+
+			assertEquals(0, exitCode);
+			assertTrue(runtime.stdout().contains("\"success\":true"));
+			assertTrue(runtime.stdout().contains("Login failed"));
+			assertEquals("Bearer token-123", authorization.get());
+			assertTrue(query.get().contains("uid=ticket-1"));
+			assertTrue(query.get().contains("orgUid=org-1"));
+		}
+	}
+
+	@Test
+	void shouldExposeTicketQueryByOrgAsJsonCliAction() throws Exception {
+		try (FakeApiServer server = new FakeApiServer()) {
+			AtomicReference<String> query = new AtomicReference<>();
+			server.add("/api/v1/ticket/query/org", exchange -> {
+				query.set(exchange.getRequestURI().getQuery());
+				server.json(exchange, "{\"message\":\"success\",\"code\":200,\"data\":{\"content\":[],\"totalElements\":0}}");
+			});
+			TestRuntime runtime = new TestRuntime();
+			runtime.configStore.put(HttpApiClient.SERVER_KEY, server.baseUrl());
+			runtime.configStore.put(HttpApiClient.TOKEN_KEY, "token-123");
+
+			int exitCode = runtime.createCli().run(new String[] {
+				"--format=json", "ticket", "ticket_query_by_org", "--request-json", "{\"orgUid\":\"org-1\",\"pageSize\":5}"
+			});
+
+			assertEquals(0, exitCode);
+			assertTrue(runtime.stdout().contains("\"success\":true"));
+			assertTrue(query.get().contains("orgUid=org-1"));
+			assertTrue(query.get().contains("pageSize=5"));
+		}
+	}
+
+	@Test
+	void shouldExposeTicketQueryByUserUsingRequestFilter() throws Exception {
+		try (FakeApiServer server = new FakeApiServer()) {
+			AtomicReference<String> query = new AtomicReference<>();
+			server.add("/api/v1/ticket/query/user", exchange -> {
+				query.set(exchange.getRequestURI().getQuery());
+				server.json(exchange, "{\"message\":\"success\",\"code\":200,\"data\":{\"content\":[],\"totalElements\":0}}");
+			});
+			TestRuntime runtime = new TestRuntime();
+			runtime.configStore.put(HttpApiClient.SERVER_KEY, server.baseUrl());
+			runtime.configStore.put(HttpApiClient.TOKEN_KEY, "token-123");
+
+			int exitCode = runtime.createCli().run(new String[] {
+				"--format=json", "ticket", "ticket_query_by_user", "--request-json", "{\"userUid\":\"other-user\",\"pageSize\":5}"
+			});
+
+			assertEquals(0, exitCode);
+			assertTrue(runtime.stdout().contains("\"success\":true"));
+			assertTrue(query.get().contains("pageSize=5"));
+			assertTrue(query.get().contains("userUid=other-user"));
+		}
+	}
+
+	@Test
+	void shouldRejectNonObjectTicketRequestJson() {
+		TestRuntime runtime = new TestRuntime();
+		runtime.configStore.put(HttpApiClient.SERVER_KEY, "https://api.bytedesk.com");
+		runtime.configStore.put(HttpApiClient.TOKEN_KEY, "token-123");
+
+		int exitCode = runtime.createCli().run(new String[] {
+			"--format=json", "ticket", "ticket_query_by_org", "--request-json", "[]"
+		});
+
+		assertEquals(1, exitCode);
+		assertTrue(runtime.stdout().contains("\"success\":false"));
+		assertTrue(runtime.stdout().contains("TicketRequest must be a JSON object."));
+	}
+
+	@Test
+	void shouldRejectTicketRequestVisibilityOverrides() {
+		TestRuntime runtime = new TestRuntime();
+		runtime.configStore.put(HttpApiClient.SERVER_KEY, "https://api.bytedesk.com");
+		runtime.configStore.put(HttpApiClient.TOKEN_KEY, "token-123");
+
+		int exitCode = runtime.createCli().run(new String[] {
+			"--format=json", "ticket", "ticket_query_by_org",
+			"--request-json", "{\"channel\":\"WEB_ADMIN\",\"superUser\":true}"
+		});
+
+		assertEquals(1, exitCode);
+		assertTrue(runtime.stdout().contains("\"success\":false"));
+		assertTrue(runtime.stdout().contains("cannot override server-side visibility"));
 	}
 
 	private static final class TestRuntime {

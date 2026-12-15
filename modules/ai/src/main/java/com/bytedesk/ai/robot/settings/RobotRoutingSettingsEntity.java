@@ -13,8 +13,16 @@
  */
 package com.bytedesk.ai.robot.settings;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
 import com.bytedesk.core.base.BaseEntity;
 import com.bytedesk.ai.robot.RobotEntity;
+import com.bytedesk.core.constant.TypeConsts;
+import com.bytedesk.core.converter.JsonStringListMapConverter;
+import com.bytedesk.core.converter.StringListConverter;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.annotation.JsonTypeInfo.As;
@@ -24,6 +32,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -71,6 +81,20 @@ public class RobotRoutingSettingsEntity extends BaseEntity {
     @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
     private RobotEntity robot;
 
+    @lombok.Builder.Default
+    @Column(name = "guardrails_enabled")
+    private Boolean guardrailsEnabled = false;
+
+    @lombok.Builder.Default
+    @Convert(converter = StringListConverter.class)
+    @Column(name = "guardrail_agent_uids", columnDefinition = TypeConsts.COLUMN_TYPE_TEXT)
+    private List<String> guardrailAgentUids = new ArrayList<>();
+
+    @lombok.Builder.Default
+    @Convert(converter = JsonStringListMapConverter.class)
+    @Column(name = "insight_agent_uids", columnDefinition = TypeConsts.COLUMN_TYPE_TEXT)
+    private Map<String, String> insightAgentUids = new LinkedHashMap<>();
+
     /**
      * 从请求对象创建 RobotRoutingSettingsEntity。
      * create 场景下不解析 robotUid，不做实体关联，仅拷贝基础布尔字段，保持与其他 *SettingsEntity.fromRequest 风格一致。
@@ -86,6 +110,13 @@ public class RobotRoutingSettingsEntity extends BaseEntity {
                 .defaultRobot(Boolean.TRUE.equals(request.getDefaultRobot()))
                 .offlineRobot(Boolean.TRUE.equals(request.getOfflineRobot()))
                 .nonWorktimeRobot(Boolean.TRUE.equals(request.getNonWorktimeRobot()))
+                .guardrailsEnabled(Boolean.TRUE.equals(request.getGuardrailsEnabled()))
+                .guardrailAgentUids(request.getGuardrailAgentUids() == null
+                        ? new ArrayList<>()
+                        : new ArrayList<>(request.getGuardrailAgentUids()))
+                .insightAgentUids(request.getInsightAgentUids() == null
+                        ? new LinkedHashMap<>()
+                        : new LinkedHashMap<>(request.getInsightAgentUids()))
                 // create 阶段不设置 robot 关联
                 .build();
     }

@@ -167,7 +167,7 @@
 
     <footer class="bg-light py-4 mt-5">
         <div class="container text-center">
-            <p class="mb-0">© 2025 微语. All rights reserved.</p>
+            <p class="mb-0">© 2013~2027 微语. All rights reserved.</p>
             <p class="text-muted">北京微语天下科技有限公司</p>
         </div>
     </footer>

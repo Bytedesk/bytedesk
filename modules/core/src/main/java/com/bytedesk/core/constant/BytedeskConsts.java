@@ -13,6 +13,8 @@
  */
 package com.bytedesk.core.constant;
 
+import java.time.format.DateTimeFormatter;
+
 /**
  *
  * @author bytedesk.com
@@ -100,5 +102,22 @@ public class BytedeskConsts {
     public static final String SORT_DIRECTION_DESC = "descend";
     public static final String DEFAULT_SORT_DIRECTION = SORT_DIRECTION_DESC; // 默认降序
 
+    // 导出 Excel 通用
+    public static final DateTimeFormatter EXPORT_DATETIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    public static final String EXPORT_USER_I18N_PREFIX = "export.user.";
+    public static final String EXPORT_USER_SHEET = EXPORT_USER_I18N_PREFIX + "sheet";
+    public static final String EXPORT_USER_FILE_PREFIX = EXPORT_USER_I18N_PREFIX + "file.prefix";
+    public static final String EXPORT_USER_COLUMN_I18N_PREFIX = EXPORT_USER_I18N_PREFIX + "column.";
+    public static final String EXPORT_USER_ENABLED_I18N_PREFIX = EXPORT_USER_I18N_PREFIX + "enabled.";
+    public static final String EXPORT_USER_SUPER_USER_I18N_PREFIX = EXPORT_USER_I18N_PREFIX + "superUser.";
+    public static final String EXPORT_USER_SEX_I18N_PREFIX = EXPORT_USER_I18N_PREFIX + "sex.";
+    public static final String EXPORT_USER_REGISTER_SOURCE_I18N_PREFIX = EXPORT_USER_I18N_PREFIX + "registerSource.";
+
+    // 角色名称前缀（如 ROLE_ADMIN）
+    public static final String ROLE_NAME_PREFIX = "ROLE_";
+
+    // HTTP
+    public static final String CONTENT_TYPE_APPLICATION_JSON = "application/json";
+    public static final String CHARSET_UTF_8 = "utf-8";
 
 }

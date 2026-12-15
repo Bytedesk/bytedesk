@@ -52,8 +52,8 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class PageTemplateService {
 
-    private static final String htmlSavePath = "/templates/";
-    private static final String staticSavePath = "/static/";
+    private static final String htmlSavePath = "templates/";
+    private static final String staticSavePath = "static/";
     private static final String templatePath = "/templates/ftl/";
     private static final String[] LANGS = {"zh-CN", "zh-TW", "en"};
 

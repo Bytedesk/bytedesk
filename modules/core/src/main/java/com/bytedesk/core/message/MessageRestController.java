@@ -13,13 +13,11 @@
  */
 package com.bytedesk.core.message;
 
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import org.springframework.context.MessageSource;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,7 +31,9 @@ import org.springframework.context.annotation.Description;
 import com.bytedesk.core.annotation.ActionAnnotation;
 import com.bytedesk.core.base.BaseRestController;
 import com.bytedesk.core.base.ExcelExportUtils;
+import com.bytedesk.core.constant.BytedeskConsts;
 import com.bytedesk.core.constant.I18Consts;
+import com.bytedesk.core.utils.I18nMessageHelper;
 import com.bytedesk.core.utils.JsonResult;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -56,15 +56,13 @@ import org.springframework.security.access.prepost.PreAuthorize;
 @Description("Message Management Controller - Message management APIs for CRUD operations")
 public class MessageRestController extends BaseRestController<MessageRequest, MessageRestService> {
 
-    private static final DateTimeFormatter EXPORT_DATETIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-    
     private static final int[] EXPORT_COLUMN_WIDTHS = {60, 20, 30, 30};
 
     private final MessageRestService messageRestService;
 
     private final IMessageSendService messageSendService;
 
-    private final MessageSource messageSource;
+    private final I18nMessageHelper i18nMessageHelper;
 
     /**
      * 根据组织查询消息
@@ -267,8 +265,8 @@ public class MessageRestController extends BaseRestController<MessageRequest, Me
     public Object export(MessageRequest request, HttpServletResponse response) {
         try {
             Locale locale = ExcelExportUtils.resolveLocale(request);
-            String sheetName = localize("export.message.sheet", "Message", locale);
-            String filePrefix = localize("export.message.file.prefix", "Message", locale);
+            String sheetName = i18nMessageHelper.localize("export.message.sheet", "Message", locale);
+            String filePrefix = i18nMessageHelper.localize("export.message.file.prefix", "Message", locale);
 
             Page<MessageEntity> messagePage = messageRestService.queryByOrgEntity(request);
             List<List<Object>> rows = messagePage.getContent().stream()
@@ -285,8 +283,8 @@ public class MessageRestController extends BaseRestController<MessageRequest, Me
         } catch (Exception e) {
             log.error("export message failed: request={}", request, e);
             response.reset();
-            response.setContentType("application/json");
-            response.setCharacterEncoding("utf-8");
+            response.setContentType(BytedeskConsts.CONTENT_TYPE_APPLICATION_JSON);
+            response.setCharacterEncoding(BytedeskConsts.CHARSET_UTF_8);
             String message = e.getMessage() != null ? e.getMessage() : e.toString();
             return JsonResult.error(message);
         }
@@ -295,17 +293,17 @@ public class MessageRestController extends BaseRestController<MessageRequest, Me
 
     private List<List<String>> buildExportHead(Locale locale) {
         return List.of(
-                List.of(localize("export.message.column.content", "Content", locale)),
-                List.of(localize("export.message.column.type", "Type", locale)),
-                List.of(localize("export.message.column.sender", "Sender", locale)),
-                List.of(localize("export.message.column.createdAt", "Created At", locale)));
+                List.of(i18nMessageHelper.localize("export.message.column.content", "Content", locale)),
+                List.of(i18nMessageHelper.localize("export.message.column.type", "Type", locale)),
+                List.of(i18nMessageHelper.localize("export.message.column.sender", "Sender", locale)),
+                List.of(i18nMessageHelper.localize("export.message.column.createdAt", "Created At", locale)));
     }
 
     private List<Object> buildExportRow(MessageEntity entity, Locale locale) {
-        String content = nullableToEmpty(entity.getContent());
-        String type = nullableToEmpty(localizeMessageType(entity.getType(), locale));
-        String sender = entity.getUserProtobuf() != null ? nullableToEmpty(entity.getUserProtobuf().getNickname()) : "";
-        String createdAt = entity.getCreatedAt() != null ? entity.getCreatedAt().format(EXPORT_DATETIME_FORMATTER) : "";
+        String content = i18nMessageHelper.nullableToEmpty(entity.getContent());
+        String type = i18nMessageHelper.nullableToEmpty(localizeMessageType(entity.getType(), locale));
+        String sender = entity.getUserProtobuf() != null ? i18nMessageHelper.nullableToEmpty(entity.getUserProtobuf().getNickname()) : "";
+        String createdAt = entity.getCreatedAt() != null ? entity.getCreatedAt().format(BytedeskConsts.EXPORT_DATETIME_FORMATTER) : "";
         return List.of(content, type, sender, createdAt);
     }
 
@@ -315,18 +313,11 @@ public class MessageRestController extends BaseRestController<MessageRequest, Me
             return type;
         }
         if (messageKey.startsWith(I18Consts.I18N_PREFIX)) {
-            return localize(messageKey, type, locale);
+            return i18nMessageHelper.localize(messageKey, type, locale);
         }
         return messageKey;
     }
 
-    private String localize(String key, String defaultMessage, Locale locale) {
-        return messageSource.getMessage(key, null, defaultMessage, locale);
-    }
-
-    private String nullableToEmpty(String value) {
-        return value == null ? "" : value;
-    }
 
     /**
      * 标记消息为已读

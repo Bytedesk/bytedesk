@@ -75,6 +75,11 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long>, J
     @Query("SELECT m FROM MessageEntity m WHERE m.thread.topic = :threadTopic ORDER BY m.createdAt DESC")
     List<MessageEntity> findLatestByThreadTopicOrderByCreatedAtDesc(@Param("threadTopic") String threadTopic, org.springframework.data.domain.Pageable pageable);
 
+    // 根据threadUid查询最新n条消息：同一 topic 下可能存在多个 thread（forceNewThread 新建），
+    // AI 上下文按 thread 隔离时必须用 uid 而非 topic，避免新会话继承旧会话历史
+    @Query("SELECT m FROM MessageEntity m WHERE m.thread.uid = :threadUid ORDER BY m.createdAt DESC")
+    List<MessageEntity> findLatestByThreadUidOrderByCreatedAtDesc(@Param("threadUid") String threadUid, org.springframework.data.domain.Pageable pageable);
+
     // thread.uid + type + user contains uid
     Optional<MessageEntity> findFirstByThread_UidAndTypeAndUserContainsOrderByCreatedAtDesc(
             @Param("threadUid") String threadUid, 

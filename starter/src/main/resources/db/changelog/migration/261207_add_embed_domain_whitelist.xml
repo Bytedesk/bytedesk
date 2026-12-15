@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="261207-embed-domain-whitelist-enabled" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <tableExists tableName="bytedesk_kbase_service_settings"/>
+            <not><columnExists tableName="bytedesk_kbase_service_settings" columnName="embed_domain_whitelist_enabled"/></not>
+        </preConditions>
+        <addColumn tableName="bytedesk_kbase_service_settings">
+            <column name="embed_domain_whitelist_enabled" type="boolean" defaultValueBoolean="false"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="261207-embed-domain-whitelist" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <tableExists tableName="bytedesk_kbase_service_settings"/>
+            <not><columnExists tableName="bytedesk_kbase_service_settings" columnName="embed_domain_whitelist"/></not>
+        </preConditions>
+        <addColumn tableName="bytedesk_kbase_service_settings">
+            <column name="embed_domain_whitelist" type="clob"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

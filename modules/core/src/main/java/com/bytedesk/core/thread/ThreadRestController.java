@@ -13,12 +13,10 @@
  */
 package com.bytedesk.core.thread;
 
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
-import org.springframework.context.MessageSource;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -32,11 +30,13 @@ import org.springframework.web.bind.annotation.RestController;
 import com.bytedesk.core.annotation.ActionAnnotation;
 import com.bytedesk.core.base.BaseRestController;
 import com.bytedesk.core.base.ExcelExportUtils;
+import com.bytedesk.core.constant.BytedeskConsts;
 import com.bytedesk.core.constant.I18Consts;
 import com.bytedesk.core.enums.ChannelEnum;
 import com.bytedesk.core.rbac.user.UserProtobuf;
 import com.bytedesk.core.thread.enums.ThreadCloseTypeEnum;
 import com.bytedesk.core.thread.enums.ThreadProcessStatusEnum;
+import com.bytedesk.core.utils.I18nMessageHelper;
 import com.bytedesk.core.utils.JsonResult;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -57,12 +57,11 @@ import lombok.extern.slf4j.Slf4j;
 @Tag(name = "Thread Management", description = "Thread management APIs, including query, create, update, delete, pin, and star operations")
 public class ThreadRestController extends BaseRestController<ThreadRequest, ThreadRestService> {
 
-    private static final DateTimeFormatter EXPORT_DATETIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final int[] EXPORT_COLUMN_WIDTHS = {25, 20, 20, 20, 20, 20, 28};
 
     private final ThreadRestService threadRestService;
 
-    private final MessageSource messageSource;
+    private final I18nMessageHelper i18nMessageHelper;
 
     /**
      * 根据组织查询会话
@@ -498,8 +497,8 @@ public class ThreadRestController extends BaseRestController<ThreadRequest, Thre
     public Object export(ThreadRequest request, HttpServletResponse response) {
         try {
             Locale locale = ExcelExportUtils.resolveLocale(request);
-            String sheetName = localize("export.thread.sheet", "Thread", locale);
-            String filePrefix = localize("export.thread.file.prefix", "Thread", locale);
+            String sheetName = i18nMessageHelper.localize("export.thread.sheet", "Thread", locale);
+            String filePrefix = i18nMessageHelper.localize("export.thread.file.prefix", "Thread", locale);
 
             Page<ThreadEntity> threadPage = threadRestService.queryByOrgEntity(request);
             List<List<Object>> rows = threadPage.getContent().stream()
@@ -516,8 +515,8 @@ public class ThreadRestController extends BaseRestController<ThreadRequest, Thre
         } catch (Exception e) {
             log.error("export thread failed: request={}", request, e);
             response.reset();
-            response.setContentType("application/json");
-            response.setCharacterEncoding("utf-8");
+            response.setContentType(BytedeskConsts.CONTENT_TYPE_APPLICATION_JSON);
+            response.setCharacterEncoding(BytedeskConsts.CHARSET_UTF_8);
             String message = e.getMessage() != null ? e.getMessage() : e.toString();
             return JsonResult.error(message);
         }
@@ -526,13 +525,13 @@ public class ThreadRestController extends BaseRestController<ThreadRequest, Thre
 
     private List<List<String>> buildExportHead(Locale locale) {
         return List.of(
-                List.of(localize("export.thread.column.visitorNickname", "Visitor", locale)),
-                List.of(localize("export.thread.column.agentNickname", "Agent", locale)),
-                List.of(localize("export.thread.column.robotNickname", "Robot", locale)),
-                List.of(localize("export.thread.column.workgroupNickname", "Workgroup", locale)),
-                List.of(localize("export.thread.column.status", "Status", locale)),
-                List.of(localize("export.thread.column.channel", "Channel", locale)),
-                List.of(localize("export.thread.column.createdAt", "Created At", locale)));
+                List.of(i18nMessageHelper.localize("export.thread.column.visitorNickname", "Visitor", locale)),
+                List.of(i18nMessageHelper.localize("export.thread.column.agentNickname", "Agent", locale)),
+                List.of(i18nMessageHelper.localize("export.thread.column.robotNickname", "Robot", locale)),
+                List.of(i18nMessageHelper.localize("export.thread.column.workgroupNickname", "Workgroup", locale)),
+                List.of(i18nMessageHelper.localize("export.thread.column.status", "Status", locale)),
+                List.of(i18nMessageHelper.localize("export.thread.column.channel", "Channel", locale)),
+                List.of(i18nMessageHelper.localize("export.thread.column.createdAt", "Created At", locale)));
     }
 
     private List<Object> buildExportRow(ThreadEntity entity, Locale locale) {
@@ -540,9 +539,9 @@ public class ThreadRestController extends BaseRestController<ThreadRequest, Thre
         String agentNickname = extractNickname(entity.getAgent());
         String robotNickname = extractNickname(entity.getRobot());
         String workgroupNickname = extractNickname(entity.getWorkgroup());
-        String status = nullableToEmpty(localizeThreadStatus(entity.getStatus(), locale));
-        String channel = nullableToEmpty(localizeChannel(entity.getChannel(), locale));
-        String createdAt = entity.getCreatedAt() != null ? entity.getCreatedAt().format(EXPORT_DATETIME_FORMATTER) : "";
+        String status = i18nMessageHelper.nullableToEmpty(localizeThreadStatus(entity.getStatus(), locale));
+        String channel = i18nMessageHelper.nullableToEmpty(localizeChannel(entity.getChannel(), locale));
+        String createdAt = entity.getCreatedAt() != null ? entity.getCreatedAt().format(BytedeskConsts.EXPORT_DATETIME_FORMATTER) : "";
         return List.of(visitorNickname, agentNickname, robotNickname, workgroupNickname, status, channel, createdAt);
     }
 
@@ -552,7 +551,7 @@ public class ThreadRestController extends BaseRestController<ThreadRequest, Thre
         }
         try {
             UserProtobuf user = UserProtobuf.fromJson(userJson);
-            return nullableToEmpty(user.getNickname());
+            return i18nMessageHelper.nullableToEmpty(user.getNickname());
         } catch (Exception e) {
             return "";
         }
@@ -565,13 +564,13 @@ public class ThreadRestController extends BaseRestController<ThreadRequest, Thre
         try {
             ThreadProcessStatusEnum statusEnum = ThreadProcessStatusEnum.fromValue(status);
             return switch (statusEnum) {
-                case NEW -> localize("thread.process.status.new", "New", locale);
-                case ROBOTING -> localize("thread.process.status.roboting", "Robot Handling", locale);
-                case OFFLINE -> localize("thread.process.status.offline", "Agent Offline", locale);
-                case QUEUING -> localize("thread.process.status.queuing", "Queuing", locale);
-                case CHATTING -> localize("thread.process.status.chatting", "Chatting", locale);
-                case TIMEOUT -> localize("thread.process.status.timeout", "Timeout", locale);
-                case CLOSED -> localize("thread.process.status.closed", "Closed", locale);
+                case NEW -> i18nMessageHelper.localize("thread.process.status.new", "New", locale);
+                case ROBOTING -> i18nMessageHelper.localize("thread.process.status.roboting", "Robot Handling", locale);
+                case OFFLINE -> i18nMessageHelper.localize("thread.process.status.offline", "Agent Offline", locale);
+                case QUEUING -> i18nMessageHelper.localize("thread.process.status.queuing", "Queuing", locale);
+                case CHATTING -> i18nMessageHelper.localize("thread.process.status.chatting", "Chatting", locale);
+                case TIMEOUT -> i18nMessageHelper.localize("thread.process.status.timeout", "Timeout", locale);
+                case CLOSED -> i18nMessageHelper.localize("thread.process.status.closed", "Closed", locale);
             };
         } catch (Exception e) {
             return status;
@@ -606,13 +605,6 @@ public class ThreadRestController extends BaseRestController<ThreadRequest, Thre
         return builder.length() > 0 ? builder.toString() : value;
     }
 
-    private String localize(String key, String defaultMessage, Locale locale) {
-        return messageSource.getMessage(key, null, defaultMessage, locale);
-    }
-
-    private String nullableToEmpty(String value) {
-        return value == null ? "" : value;
-    }
 
     /**
      * 发送消息前申请服务端分配的消息元信息

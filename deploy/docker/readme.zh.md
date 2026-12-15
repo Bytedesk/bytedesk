@@ -56,6 +56,7 @@ cp .env.example .env
 
 # WebRTC 音视频（webrtc = coturn + janus）
 ./start.sh call webrtc all
+./start.sh livekit all                 # 可选 LiveKit，需先配置 .env
 ./start.sh call webrtc middleware minio searxng neo4j  # 任意组合
 ./stop.sh call webrtc middleware minio searxng neo4j down
 # 之后反复切库，几秒完成（切换后应用侧需同步重启以应用新数据源）
@@ -85,7 +86,7 @@ docker pull registry.cn-hangzhou.aliyuncs.com/bytedesk/bytedesk:latest
 | 消息队列（二选一，默认 artemis） | `artemis` `rabbitmq` | |
 | 核心中间件 | `redis` `elasticsearch`(es) | 任何栈自动包含 |
 | 呼叫中心 | `freeswitch` `mrcp`，组合 `call` | call 仅支持 mysql/postgresql |
-| WebRTC | `coturn` `janus`，组合 `webrtc` | |
+| WebRTC | `coturn` `janus`，组合 `webrtc`；`livekit` | LiveKit 独立且需显式启用，详见 [LiveKit 部署](./readme/readme.livekit.md) |
 | 搜索/存储 | `searxng`(search) `minio` `rustfs` `neo4j` | rustfs = S3 兼容对象存储（Apache 2.0，MinIO 开源替代）；企业版功能 |
 | 邮件服务器 | `james` | Apache James 私有邮件服务器：定位企业内部员工邮件沟通（协同）；通知/验证码等轻量邮件建议继续用第三方邮箱，详见 [James 文档](./readme/readme.james.md) |
 | 日志 | `logstash` `kibana` | 依赖 elasticsearch |
@@ -125,6 +126,7 @@ docker pull registry.cn-hangzhou.aliyuncs.com/bytedesk/bytedesk:latest
 | compose/compose-mrcp.yaml | bytedesk/mrcp | 11544 | [呼叫中心](./readme/readme.call.md) |
 | compose/compose-coturn.yaml | coturn:4.6.3 | 13478 | [WebRTC](./readme/readme.webrtc.md) |
 | compose/compose-janus.yaml | bytedesk/janus | 18089/18188 | [WebRTC](./readme/readme.webrtc.md) |
+| compose/compose-livekit.yaml | livekit/livekit-server:v1.14.0 | 17880/TCP、17881/TCP、17882/UDP | [LiveKit](./readme/readme.livekit.md) |
 | compose/compose-searxng.yaml | searxng | 18888 | [SearXNG](./readme/readme.searxng.md) |
 | compose/compose-neo4j.yaml | neo4j:5.26.30 | 17474/17687 | [Neo4j 知识图谱](./readme/readme.neo4j.md) |
 | compose/compose-logstash.yaml | logstash:9.4.2 | 19600 | [Logstash](./readme/readme.logstash.md) |
@@ -169,6 +171,7 @@ docker compose --env-file .env -p bytedesk \
 - [消息队列切换](./readme/readme.mq.md)
 - [呼叫中心（FreeSWITCH + MRCP）](./readme/readme.call.md) / [FreeSWITCH 详细配置](./readme/readme.freeswitch.md)
 - [WebRTC 音视频（coturn + janus）](./readme/readme.webrtc.md)
+- [LiveKit Server 部署](./readme/readme.livekit.md)
 - [SearXNG 联网搜索](./readme/readme.searxng.md)（企业版）
 - [Neo4j 知识图谱](./readme/readme.neo4j.md)（企业版）
 - [Logstash 日志采集](./readme/readme.logstash.md) / [Kibana 日志查询](./readme/readme.kibana.md)

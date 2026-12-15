@@ -42,7 +42,7 @@
 			<#assign suiteAgentUrl = '/agent/chat'>
 			<#assign suiteKbaseUrl = '/notebase'>
 			<#assign suiteWorkflowUrl = '/workflow'>
-			<#assign suiteCallcenterUrl = '/ippbx'>
+			<#assign suiteCallcenterUrl = '/calladmin'>
 
 			<!-- Logo START -->
 			<a class="navbar-brand me-0" href="${langPrefix}/index.html" title="${(i18n['brand.title'])! '微语'}">

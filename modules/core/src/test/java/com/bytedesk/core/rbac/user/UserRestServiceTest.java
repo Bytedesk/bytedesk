@@ -22,6 +22,7 @@ import com.bytedesk.core.constant.BytedeskConsts;
 import com.bytedesk.core.rbac.auth.AuthService;
 import com.bytedesk.core.rbac.organization.OrganizationEntity;
 import com.bytedesk.core.rbac.role.RoleEntity;
+import com.bytedesk.core.utils.I18nMessageHelper;
 
 class UserRestServiceTest {
 
@@ -41,7 +42,8 @@ class UserRestServiceTest {
                                 userService,
                                 mock(UserDetailsServiceImpl.class),
                                 mock(MemberRepository.class),
-                                mock(BCryptPasswordEncoder.class));
+                                mock(BCryptPasswordEncoder.class),
+                                mock(I18nMessageHelper.class));
         }
 
     @Test

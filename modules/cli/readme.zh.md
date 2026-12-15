@@ -48,6 +48,8 @@ java -jar modules/cli/target/bytedesk-module-cli-1.9.0.jar --format=json version
 - `org`：列出组织、查看当前组织、切换组织、按 uid 查看组织
 - `knowledge`：语义/混合检索知识库
 - `ticket`：查询、查看、创建、关闭工单
+- `ticket ticket_query_by_uid|ticket_query_by_org|ticket_query_by_user`：TicketTools 只读查询入口，可用 JSON 输出供外部 Agent 调用
+- MCP stdio 服务：与 CLI 共用模块构建，仅发布上述三个只读查询工具
 - `thread`、`message`：当前仍为占位命令组
 
 推荐使用流程：
@@ -64,6 +66,16 @@ java -jar modules/cli/target/bytedesk-module-cli-1.9.0.jar org switch --org your
 java -jar modules/cli/target/bytedesk-module-cli-1.9.0.jar knowledge search --query "退款流程" --kb your-kb-uid --search-type MIXED --topk 5
 java -jar modules/cli/target/bytedesk-module-cli-1.9.0.jar ticket list --page 0 --size 10
 ```
+
+TicketTools 只读查询命令：
+
+```bash
+java -jar modules/cli/target/bytedesk-module-cli-1.9.0.jar --format=json ticket ticket_query_by_uid --uid your-ticket-uid --org your-org-uid
+java -jar modules/cli/target/bytedesk-module-cli-1.9.0.jar --format=json ticket ticket_query_by_org --request-json '{"orgUid":"your-org-uid","pageNumber":0,"pageSize":5}'
+java -jar modules/cli/target/bytedesk-module-cli-1.9.0.jar --format=json ticket ticket_query_by_user --request-json '{"userUid":"your-user-uid","pageNumber":0,"pageSize":5}'
+```
+
+这些命令复用本地 `auth.token` 调用微语只读查询 API，数据权限和工单可见性由服务端执行。请求不能通过 `channel=WEB_ADMIN`、`superUser=true` 或客户端可见性字段修改管理员/可见性范围。现有 `ticket create` 与 `ticket close` 命令保持不变，但不会作为 TicketTools MCP 工具暴露。
 
 认证命令：
 
@@ -171,5 +183,14 @@ java -jar modules/cli/target/bytedesk-module-cli-1.9.0.jar --format=json ticket 
 - `thread`、`message` 还只是占位实现
 - 当前 HTTP 调用默认依赖微语服务端标准返回结构：`code`、`message`、`data`
 - 本地联调通常需要服务端先启动，常见地址是 `http://127.0.0.1:9003`
+
+MCP stdio 服务与普通 CLI 保持独立启动入口。普通 CLI JAR 不会被 Spring Boot 重打包；构建时会额外生成带 MCP 运行依赖的 `-mcp.jar`：
+
+```bash
+./starter/mvnw -f pom.xml -pl modules/cli -am -DskipTests package
+java -jar modules/cli/target/bytedesk-module-cli-5.6.0-mcp.jar
+```
+
+外部 MCP 客户端以该 `-mcp.jar` 启动 stdio 子进程。标准输出专供 MCP 协议消息，日志写入标准错误。MCP 服务复用本地 `~/.bytedesk/config.properties` 的服务地址和访问令牌。
 
 后续可在此基础上继续接入更多 REST API、MCP 适配层和自动化工作流。

@@ -24,6 +24,7 @@
         <module>disk</module>
         <module>erp</module>
         <module>forum</module>
+        <module>gateway</module>
         <module>kanban</module>
         <module>kbase</module>
         <module>mall</module>

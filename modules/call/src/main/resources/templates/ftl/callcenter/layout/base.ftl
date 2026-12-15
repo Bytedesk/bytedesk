@@ -76,7 +76,7 @@
                     <p>专业的呼叫中心解决方案</p>
                 </div>
                 <div class="col-md-6 text-end">
-                    <p>&copy; 2025 微语. All rights reserved.</p>
+                    <p>&copy; 2013~2027 微语. All rights reserved.</p>
                 </div>
             </div>
         </div>

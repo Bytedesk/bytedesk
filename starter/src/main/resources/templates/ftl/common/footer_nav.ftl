@@ -54,6 +54,7 @@
 					<li class="nav-item"><a class="nav-link text-white-50" href="${langPrefix}/pages/about.html"><@t key="nav.about">关于</@t></a></li>
 					<li class="nav-item"><a class="nav-link text-white-50" href="${langPrefix}/pages/contact.html"><@t key="nav.contact">联系</@t></a></li>
 					<li class="nav-item"><a class="nav-link text-white-50" href="https://github.com/Bytedesk/bytedesk" target="_blank"><@t key="nav.github">Github</@t></a></li>
+					<li class="nav-item"><a class="nav-link text-white-50" href="https://liangshibao.com/" target="_blank"><@t key="nav.liangshibao">良师宝</@t></a></li>
 				</ul>
 			</div>
 			

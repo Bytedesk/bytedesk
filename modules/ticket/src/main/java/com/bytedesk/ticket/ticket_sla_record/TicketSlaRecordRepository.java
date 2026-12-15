@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Page;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
@@ -43,4 +44,71 @@ public interface TicketSlaRecordRepository extends JpaRepository<TicketSlaRecord
     Optional<TicketSlaRecordEntity> findFirstByTaskIdAndDeletedFalseOrderByCreatedAtDesc(String taskId);
     Optional<TicketSlaRecordEntity> findFirstByProcessInstanceIdAndTaskDefinitionKeyAndDeletedFalseOrderByCreatedAtDesc(String processInstanceId, String taskDefinitionKey);
     List<TicketSlaRecordEntity> findByTicketUidInAndDeletedFalse(List<String> ticketUids);
+
+    @Query("""
+            select new com.bytedesk.ticket.ticket_sla_record.TicketSlaRecordStatusCount(
+                r.slaType,
+                case
+                    when upper(r.status) = 'CANCELED' then 'CANCELED'
+                    when r.breached = true or upper(r.status) = 'BREACHED' then 'BREACHED'
+                    when upper(r.status) = 'COMPLETED' then 'COMPLIANT'
+                    else 'OPEN'
+                end,
+                count(r))
+            from TicketSlaRecordEntity r, bytedesk_ticket t
+            where t.uid = r.ticketUid
+                and r.deleted = false and t.deleted = false
+                and t.orgUid = :orgUid
+                and t.createdAt between :startAt and :endAt
+                and (:workgroupUid is null or t.workgroupUid = :workgroupUid)
+                and (:departmentUid is null or t.departmentUid = :departmentUid)
+                and r.slaType is not null
+            group by r.slaType,
+                case
+                    when upper(r.status) = 'CANCELED' then 'CANCELED'
+                    when r.breached = true or upper(r.status) = 'BREACHED' then 'BREACHED'
+                    when upper(r.status) = 'COMPLETED' then 'COMPLIANT'
+                    else 'OPEN'
+                end
+            """)
+    List<TicketSlaRecordStatusCount> countByTicketCohortAndStatus(
+            @Param("orgUid") String orgUid,
+            @Param("startAt") java.time.ZonedDateTime startAt,
+            @Param("endAt") java.time.ZonedDateTime endAt,
+            @Param("workgroupUid") @Nullable String workgroupUid,
+            @Param("departmentUid") @Nullable String departmentUid);
+
+    @Query(value = """
+            select new com.bytedesk.ticket.ticket_sla_record.TicketSlaBreachSummary(
+                t.ticketNumber, t.priority, t.categoryUid, r.slaType, r.dueAt, r.breachedAt, r.status)
+            from TicketSlaRecordEntity r, bytedesk_ticket t
+            where t.uid = r.ticketUid
+                and r.deleted = false and t.deleted = false
+                and t.orgUid = :orgUid
+                and t.createdAt between :startAt and :endAt
+                and (:workgroupUid is null or t.workgroupUid = :workgroupUid)
+                and (:departmentUid is null or t.departmentUid = :departmentUid)
+                and (:slaType is null or r.slaType = :slaType)
+                and (r.breached = true or upper(r.status) = 'BREACHED')
+            """,
+            countQuery = """
+                    select count(r)
+                    from TicketSlaRecordEntity r, bytedesk_ticket t
+                    where t.uid = r.ticketUid
+                        and r.deleted = false and t.deleted = false
+                        and t.orgUid = :orgUid
+                        and t.createdAt between :startAt and :endAt
+                        and (:workgroupUid is null or t.workgroupUid = :workgroupUid)
+                        and (:departmentUid is null or t.departmentUid = :departmentUid)
+                        and (:slaType is null or r.slaType = :slaType)
+                        and (r.breached = true or upper(r.status) = 'BREACHED')
+                    """)
+    Page<TicketSlaBreachSummary> findBreachesByTicketCohort(
+            @Param("orgUid") String orgUid,
+            @Param("startAt") java.time.ZonedDateTime startAt,
+            @Param("endAt") java.time.ZonedDateTime endAt,
+            @Param("workgroupUid") @Nullable String workgroupUid,
+            @Param("departmentUid") @Nullable String departmentUid,
+            @Param("slaType") @Nullable String slaType,
+            Pageable pageable);
 }

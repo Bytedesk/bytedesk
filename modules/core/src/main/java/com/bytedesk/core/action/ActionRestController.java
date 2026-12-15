@@ -13,12 +13,10 @@
  */
 package com.bytedesk.core.action;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
-import org.springframework.context.MessageSource;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -29,7 +27,9 @@ import org.springframework.web.bind.annotation.RestController;
 import com.bytedesk.core.base.BaseRestController;
 import com.bytedesk.core.annotation.ActionAnnotation;
 import com.bytedesk.core.base.ExcelExportUtils;
+import com.bytedesk.core.constant.BytedeskConsts;
 import com.bytedesk.core.constant.I18Consts;
+import com.bytedesk.core.utils.I18nMessageHelper;
 import com.bytedesk.core.utils.JsonResult;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -53,7 +53,7 @@ public class ActionRestController extends BaseRestController<ActionRequest, Acti
 
     private final ActionRestService actionRestService;
 
-    private final MessageSource messageSource;
+    private final I18nMessageHelper i18nMessageHelper;
 
     @ActionAnnotation(title = I18Consts.I18N_ACTION_LOG, action = I18Consts.I18N_ACTION_QUERY_ORG, description = "query action log")
     @Operation(summary = "Query Action Logs by Organization", description = "Retrieve action logs for the current organization")
@@ -136,8 +136,8 @@ public class ActionRestController extends BaseRestController<ActionRequest, Acti
     public Object export(ActionRequest request, HttpServletResponse response) {
         try {
             Locale locale = ExcelExportUtils.resolveLocale(request);
-            String sheetName = localize("export.action.sheet", "Log", locale);
-            String filePrefix = localize("export.action.file.prefix", "Log", locale);
+            String sheetName = i18nMessageHelper.localize("export.action.sheet", "Log", locale);
+            String filePrefix = i18nMessageHelper.localize("export.action.file.prefix", "Log", locale);
 
             Page<ActionEntity> actionPage = actionRestService.queryByOrgEntity(request);
             List<List<Object>> rows = actionPage.getContent().stream()
@@ -154,8 +154,8 @@ public class ActionRestController extends BaseRestController<ActionRequest, Acti
         } catch (Exception e) {
             log.error("export action failed: request={}", request, e);
             response.reset();
-            response.setContentType("application/json");
-            response.setCharacterEncoding("utf-8");
+            response.setContentType(BytedeskConsts.CONTENT_TYPE_APPLICATION_JSON);
+            response.setCharacterEncoding(BytedeskConsts.CHARSET_UTF_8);
             String message = e.getMessage() != null ? e.getMessage() : e.toString();
             return JsonResult.error(message);
         }
@@ -164,46 +164,21 @@ public class ActionRestController extends BaseRestController<ActionRequest, Acti
 
     private List<List<String>> buildExportHead(Locale locale) {
         return List.of(
-                List.of(localize("export.action.column.nickname", "Nickname", locale)),
-                List.of(localize("export.action.column.title", "Title", locale)),
-                List.of(localize("export.action.column.action", "Action", locale)),
-                List.of(localize("export.action.column.ip", "IP", locale)),
-                List.of(localize("export.action.column.ipLocation", "IP Location", locale)),
-                List.of(localize("export.action.column.createdAt", "Created At", locale)));
+                List.of(i18nMessageHelper.localize("export.action.column.nickname", "Nickname", locale)),
+                List.of(i18nMessageHelper.localize("export.action.column.title", "Title", locale)),
+                List.of(i18nMessageHelper.localize("export.action.column.action", "Action", locale)),
+                List.of(i18nMessageHelper.localize("export.action.column.ip", "IP", locale)),
+                List.of(i18nMessageHelper.localize("export.action.column.ipLocation", "IP Location", locale)),
+                List.of(i18nMessageHelper.localize("export.action.column.createdAt", "Created At", locale)));
     }
 
     private List<Object> buildExportRow(ActionEntity entity, Locale locale) {
-        String nickname = entity.getUser() != null ? nullableToEmpty(entity.getUser().getNickname()) : "";
-        String title = nullableToEmpty(localizeActionValue(entity.getTitle(), locale));
-        String action = nullableToEmpty(localizeActionValue(entity.getAction(), locale));
-        String ip = nullableToEmpty(entity.getIp());
-        String ipLocation = nullableToEmpty(entity.getIpLocation());
-        String createdAt = nullableToEmpty(entity.getCreatedAtString());
+        String nickname = entity.getUser() != null ? i18nMessageHelper.nullableToEmpty(entity.getUser().getNickname()) : "";
+        String title = i18nMessageHelper.nullableToEmpty(i18nMessageHelper.localizeActionValue(entity.getTitle(), locale));
+        String action = i18nMessageHelper.nullableToEmpty(i18nMessageHelper.localizeActionValue(entity.getAction(), locale));
+        String ip = i18nMessageHelper.nullableToEmpty(entity.getIp());
+        String ipLocation = i18nMessageHelper.nullableToEmpty(entity.getIpLocation());
+        String createdAt = i18nMessageHelper.nullableToEmpty(entity.getCreatedAtString());
         return List.of(nickname, title, action, ip, ipLocation, createdAt);
     }
-
-    /**
-     * 与前端 formatI18nValue 行为保持一致：
-     * i18n. 前缀的键翻译为当前语言，支持通过 | 分隔传参，其余内容原样返回
-     */
-    private String localizeActionValue(String value, Locale locale) {
-        if (value == null || value.isBlank()) {
-            return value;
-        }
-        if (!value.startsWith(I18Consts.I18N_PREFIX) && !value.startsWith("ROLE_")) {
-            return value;
-        }
-        String[] parts = value.split("\\|");
-        String[] args = parts.length > 1 ? Arrays.copyOfRange(parts, 1, parts.length) : null;
-        return messageSource.getMessage(parts[0], args, value, locale);
-    }
-
-    private String localize(String key, String defaultMessage, Locale locale) {
-        return messageSource.getMessage(key, null, defaultMessage, locale);
-    }
-
-    private String nullableToEmpty(String value) {
-        return value == null ? "" : value;
-    }
-
 }

@@ -15,24 +15,40 @@ package com.bytedesk.starter.controller;
 
 import java.time.Duration;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.bytedesk.core.config.properties.BytedeskProperties;
+import com.bytedesk.core.utils.JsonResult;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Flux;
 
 @RestController
 @RequestMapping("/flux")
+@RequiredArgsConstructor
 public class HelloFluxController {
+
+    private final BytedeskProperties bytedeskProperties;
+
+    private boolean isDebugDisabled() {
+        return !Boolean.TRUE.equals(bytedeskProperties.getDebug());
+    }
 
     // router中优先运行
     // http://127.0.0.1:9003/flux/
     @GetMapping({"", "/"})
-    public String index() {
-        return "Hello Bytedesk AI Flux";
+    public ResponseEntity<?> index() {
+        if (isDebugDisabled()) {
+            return ResponseEntity.ok(JsonResult.error("Service is not available"));
+        }
+        return ResponseEntity.ok("Hello Bytedesk AI Flux");
     }
 
     // http://127.0.0.1:9003/flux/chat
@@ -43,12 +59,16 @@ public class HelloFluxController {
                 @ApiResponse(responseCode = "200", description = "Get Stream Chat")
             })
     @GetMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public Flux<String> getStreamAnswer() {
+    public ResponseEntity<?> getStreamAnswer() {
+        if (isDebugDisabled()) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+        }
         // 创建一个包含流数据的Flux
-        return Flux.interval(Duration.ofMillis(100))
+        Flux<String> flux = Flux.interval(Duration.ofMillis(100))
                 .map(sequence -> "Data " + sequence)
                 .take(50)
                 .log();
+        return ResponseEntity.ok(flux);
     }
 
     

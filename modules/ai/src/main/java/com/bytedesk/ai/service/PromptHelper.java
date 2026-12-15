@@ -66,15 +66,7 @@ public class PromptHelper {
                 && !memoryAdvisorEnabled
                 && messageProtobufQuery != null
                 && messageProtobufQuery.getThread() != null) {
-            String threadTopic = messageProtobufQuery.getThread().getTopic();
-            int limit = contextMsgCount;
-            List<MessageEntity> recentMessages = messageRestService.getRecentMessages(threadTopic, limit);
-            if (!recentMessages.isEmpty()) {
-                log.info("添加 {} 条历史聊天记录", recentMessages.size());
-                for (MessageEntity messageEntity : recentMessages) {
-                    appendHistoryMessage(messages, messageEntity);
-                }
-            }
+            appendRecentHistory(messages, messageProtobufQuery, contextMsgCount);
         }
 
         addSupplementalSystemMessages(messages, context);
@@ -117,21 +109,32 @@ public class PromptHelper {
                 && !memoryAdvisorEnabled
                 && messageProtobufQuery != null
                 && messageProtobufQuery.getThread() != null) {
-            String threadTopic = messageProtobufQuery.getThread().getTopic();
-            int limit = contextMsgCount;
-            List<MessageEntity> recentMessages = messageRestService.getRecentMessages(threadTopic, limit);
-            if (!recentMessages.isEmpty()) {
-                log.info("添加 {} 条历史聊天记录", recentMessages.size());
-                for (MessageEntity messageEntity : recentMessages) {
-                    appendHistoryMessage(messages, messageEntity);
-                }
-            }
+            appendRecentHistory(messages, messageProtobufQuery, contextMsgCount);
         }
 
         addSupplementalSystemMessages(messages, context);
 
         messages.add(new UserMessage(query));
         return messages;
+    }
+
+    /**
+     * 注入最近历史消息。优先按 {@code thread.uid} 查询：同一 topic 下可能存在多个 thread
+     * （访客端 forceNewThread 新建会话），按 topic 查询会让新会话继承旧会话上下文。
+     * 仅当消息未携带 thread.uid 时回退到 topic。
+     */
+    private void appendRecentHistory(List<Message> messages, MessageProtobuf messageProtobufQuery, int limit) {
+        String threadUid = messageProtobufQuery.getThread().getUid();
+        String threadTopic = messageProtobufQuery.getThread().getTopic();
+        List<MessageEntity> recentMessages = StringUtils.hasText(threadUid)
+                ? messageRestService.getRecentMessagesByThreadUid(threadUid, limit)
+                : messageRestService.getRecentMessages(threadTopic, limit);
+        if (!recentMessages.isEmpty()) {
+            log.info("添加 {} 条历史聊天记录, threadUid: {}", recentMessages.size(), threadUid);
+            for (MessageEntity messageEntity : recentMessages) {
+                appendHistoryMessage(messages, messageEntity);
+            }
+        }
     }
 
     private void addSupplementalSystemMessages(List<Message> messages, String context) {

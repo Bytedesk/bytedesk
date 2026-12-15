@@ -15,6 +15,7 @@ import com.bytedesk.cli.core.Jsons;
 public class TicketCommand implements CliCommand {
 
 	private final HttpApiClient apiClient = new HttpApiClient();
+	private final TicketQueryService queryService = new TicketQueryService(apiClient);
 
 	@Override
 	public String name() {
@@ -33,10 +34,44 @@ public class TicketCommand implements CliCommand {
 		return switch (action) {
 			case "list" -> list(context, cliArgs);
 			case "get", "show" -> get(context, cliArgs);
+			case "query-by-uid", "ticket_query_by_uid" -> queryByUid(context, cliArgs);
+			case "query-by-org", "ticket_query_by_org" -> queryByOrg(context, cliArgs);
+			case "query-by-user", "ticket_query_by_user" -> queryByUser(context, cliArgs);
 			case "create" -> create(context, cliArgs);
 			case "close" -> close(context, cliArgs);
-			default -> CliResult.error("Usage: " + context.cliName() + " ticket [list|get --uid <uid>|create --title <title> --description <desc>|close --uid <uid>]");
+			default -> CliResult.error("Usage: " + context.cliName() + " ticket [list|get --uid <uid>|query-by-uid --uid <uid> [--org <orgUid>]|query-by-org --request-json <json>|query-by-user --request-json <json>|create --title <title> --description <desc>|close --uid <uid>]");
 		};
+	}
+
+	private CliResult queryByUid(CliContext context, CliArgs args) {
+		try {
+			Map<String, Object> ticket = queryService.queryByUid(
+				context,
+				args.option("--uid").orElse(null),
+				args.option("--org").orElse(null));
+			return CliResult.ok("Ticket query succeeded.", Map.of("ticket", ticket));
+		} catch (IllegalArgumentException | IllegalStateException exception) {
+			return CliResult.error(exception.getMessage());
+		}
+	}
+
+	private CliResult queryByOrg(CliContext context, CliArgs args) {
+		return query(context, args.option("--request-json").orElse(null), true);
+	}
+
+	private CliResult queryByUser(CliContext context, CliArgs args) {
+		return query(context, args.option("--request-json").orElse(null), false);
+	}
+
+	private CliResult query(CliContext context, String requestJson, boolean byOrg) {
+		try {
+			Map<String, Object> page = byOrg
+				? queryService.queryByOrg(context, requestJson)
+				: queryService.queryByUser(context, requestJson);
+			return CliResult.ok("Ticket query succeeded.", Map.of("page", page));
+		} catch (IllegalArgumentException | IllegalStateException exception) {
+			return CliResult.error(exception.getMessage());
+		}
 	}
 
 	private CliResult list(CliContext context, CliArgs args) {

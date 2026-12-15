@@ -56,6 +56,7 @@ cp .env.example .env
 
 # WebRTC audio/video (webrtc = coturn + janus)
 ./start.sh webrtc all
+./start.sh livekit all    # optional LiveKit server; configure .env first
 ./start.sh call webrtc middleware obs minio mrcp searxng   # free combination
 ./stop.sh call webrtc middleware obs minio mrcp searxng down
 
@@ -82,7 +83,7 @@ docker pull registry.cn-hangzhou.aliyuncs.com/bytedesk/bytedesk:latest
 | Message queue (pick 1, default artemis) | `artemis` `rabbitmq` | |
 | Core middleware | `redis` `elasticsearch`(es) | always included |
 | Call center | `freeswitch` `mrcp`, combo `call` | call supports mysql/postgresql only |
-| WebRTC | `coturn` `janus`, combo `webrtc` | |
+| WebRTC | `coturn` `janus`, combo `webrtc`; `livekit` | LiveKit is independent and opt-in; see [LiveKit deployment](./readme/readme.livekit.md) |
 | Search/storage | `searxng`(search) `minio` `rustfs` `neo4j` | rustfs = S3-compatible storage, Apache 2.0 MinIO successor; enterprise feature |
 | Mail server | `james` | Apache James private mail server for internal employee email (collaboration); lightweight mails (notifications/codes) still best via third-party SMTP, see [James docs](./readme/readme.james.md) |
 | File preview | `gotenberg` | Office→PDF conversion sidecar, enterprise feature; enable via `BYTEDESK_PREVIEW_CONVERT_ENABLED=true` + `BYTEDESK_PREVIEW_CONVERT_MODE=remote` |
@@ -123,6 +124,7 @@ All compose files and their per-component configs (`searxng/`, `grafana/`, `logs
 | compose/compose-mrcp.yaml | bytedesk/mrcp | 11544 | [Call center](./readme/readme.call.md) |
 | compose/compose-coturn.yaml | coturn:4.6.3 | 13478 | [WebRTC](./readme/readme.webrtc.md) |
 | compose/compose-janus.yaml | bytedesk/janus | 18089/18188 | [WebRTC](./readme/readme.webrtc.md) |
+| compose/compose-livekit.yaml | livekit/livekit-server:v1.14.0 | 17880/TCP, 17881/TCP, 17882/UDP | [LiveKit](./readme/readme.livekit.md) |
 | compose/compose-searxng.yaml | searxng | 18888 | [SearXNG](./readme/readme.searxng.md) |
 | compose/compose-neo4j.yaml | neo4j:5.26.30 | 17474/17687 | [Neo4j](./readme/readme.neo4j.md) |
 | compose/compose-logstash.yaml | logstash:9.4.2 | 19600 | [Logstash](./readme/readme.logstash.md) |

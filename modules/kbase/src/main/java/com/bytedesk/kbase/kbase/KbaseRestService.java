@@ -282,6 +282,7 @@ public class KbaseRestService extends BaseRestService<KbaseEntity, KbaseRequest,
                 .name(KbaseConsts.KB_HELPCENTER_NAME)
                 .descriptionHtml(KbaseConsts.KB_DESCRIPTION)
                 .language(LanguageEnum.ZH_CN.name())
+                .level(LevelEnum.ORGANIZATION.name())
                 .orgUid(orgUid)
                 .build();
         create(kbaseHelpdocRequest);
@@ -293,6 +294,7 @@ public class KbaseRestService extends BaseRestService<KbaseEntity, KbaseRequest,
                 .name(KbaseConsts.KB_NOTEBASE_NAME)
                 .descriptionHtml(KbaseConsts.KB_DESCRIPTION)
                 .language(LanguageEnum.ZH_CN.name())
+                .level(LevelEnum.ORGANIZATION.name())
                 .orgUid(orgUid)
                 .build();
         create(kbaseNotebaseRequest);
@@ -304,6 +306,7 @@ public class KbaseRestService extends BaseRestService<KbaseEntity, KbaseRequest,
                 .name(KbaseConsts.KB_LLM_NAME)
                 .descriptionHtml(KbaseConsts.KB_DESCRIPTION)
                 .language(LanguageEnum.ZH_CN.name())
+                .level(LevelEnum.ORGANIZATION.name())
                 .orgUid(orgUid)
                 .build();
         create(kbaseLlmRequest);
@@ -315,6 +318,7 @@ public class KbaseRestService extends BaseRestService<KbaseEntity, KbaseRequest,
             .name(KbaseConsts.KB_BLOG_NAME)
             .descriptionHtml(KbaseConsts.KB_DESCRIPTION)
             .language(LanguageEnum.ZH_CN.name())
+            .level(LevelEnum.ORGANIZATION.name())
             .orgUid(orgUid)
             .build();
         create(kbaseBlogRequest);
@@ -337,6 +341,7 @@ public class KbaseRestService extends BaseRestService<KbaseEntity, KbaseRequest,
                 .name(KbaseConsts.KB_AUTOREPLY_NAME)
                 .descriptionHtml(KbaseConsts.KB_DESCRIPTION)
                 .language(LanguageEnum.ZH_CN.name())
+                .level(LevelEnum.ORGANIZATION.name())
                 .orgUid(orgUid)
                 .build();
         create(kbaseAutoReplyRequest);
@@ -348,6 +353,7 @@ public class KbaseRestService extends BaseRestService<KbaseEntity, KbaseRequest,
                 .name(KbaseConsts.KB_QUICK_REPLY_NAME)
                 .descriptionHtml(KbaseConsts.KB_DESCRIPTION)
                 .language(LanguageEnum.ZH_CN.name())
+                .level(LevelEnum.ORGANIZATION.name())
                 .orgUid(orgUid)
                 .build();
         create(kbaseQuickReplyRequest);
@@ -359,6 +365,7 @@ public class KbaseRestService extends BaseRestService<KbaseEntity, KbaseRequest,
         //         .name(KbaseConsts.KB_QUICK_BUTTON_NAME)
         //         .descriptionHtml(KbaseConsts.KB_DESCRIPTION)
         //         .language(LanguageEnum.ZH_CN.name())
+        //         .level(LevelEnum.ORGANIZATION.name())
         //         .orgUid(orgUid)
         //         .build();
         // create(kbaseQuickButtonRequest);
@@ -370,6 +377,7 @@ public class KbaseRestService extends BaseRestService<KbaseEntity, KbaseRequest,
                 .name(KbaseConsts.KB_TABOO_NAME)
                 .descriptionHtml(KbaseConsts.KB_DESCRIPTION)
                 .language(LanguageEnum.ZH_CN.name())
+                .level(LevelEnum.ORGANIZATION.name())
                 .orgUid(orgUid)
                 .build();
         create(kbaseTabooRequest);

@@ -17,8 +17,10 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.domain.Page;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,9 +28,12 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import com.bytedesk.ai.robot.RobotRepository;
 import com.bytedesk.ai.robot.RobotService;
+import com.bytedesk.ai.robot_settings.RobotSettingsRepository;
 import com.bytedesk.core.annotation.ApiRateLimiter;
 import com.bytedesk.core.annotation.BlackIpFilter;
 import com.bytedesk.core.annotation.BlackUserFilter;
@@ -50,11 +55,18 @@ import com.bytedesk.core.thread.ThreadResponse;
 import com.bytedesk.core.thread.ThreadRestService;
 import com.bytedesk.core.thread.ThreadRequest;
 import com.bytedesk.core.thread.ThreadSequenceResponse;
+import com.bytedesk.core.thread.enums.ThreadTypeEnum;
 import java.time.ZonedDateTime;
 import com.bytedesk.core.utils.JsonResult;
+import com.bytedesk.kbase.settings.BaseSettingsEntity;
+import com.bytedesk.kbase.settings_service.ServiceSettingsEntity;
 import com.bytedesk.service.agent.AgentEntity;
 import com.bytedesk.service.agent.AgentPublicResponse;
+import com.bytedesk.service.agent.AgentRepository;
 import com.bytedesk.service.agent.AgentRestService;
+import com.bytedesk.service.agent_settings.AgentSettingsRepository;
+import com.bytedesk.service.workgroup.WorkgroupRepository;
+import com.bytedesk.service.workgroup_settings.WorkgroupSettingsRepository;
 
 import java.util.Optional;
 
@@ -93,8 +105,62 @@ public class VisitorRestControllerVisitor {
 
     private final AutoReplyService autoReplyService;
 
+    private final AgentRepository agentRepository;
+
+    private final WorkgroupRepository workgroupRepository;
+
+    private final RobotRepository robotRepository;
+
+    private final AgentSettingsRepository agentSettingsRepository;
+
+    private final WorkgroupSettingsRepository workgroupSettingsRepository;
+
+    private final RobotSettingsRepository robotSettingsRepository;
+
     @Qualifier("virtualAsyncExecutor")
     private final ExecutorService executorService;
+
+    public record EmbedSettings(boolean enabled, String domains) {}
+
+    /**
+     * 访客组件嵌入域名白名单配置（SDK 初始化及切换接待对象时查询）
+     */
+    @GetMapping("/embed-settings")
+    @Transactional(readOnly = true)
+    public EmbedSettings embedSettings(@RequestParam String type, @RequestParam String sid,
+            @RequestParam(defaultValue = "false") boolean debug,
+            @RequestParam(defaultValue = "false") boolean draft,
+            @RequestParam(required = false) String settingsUid) {
+        VisitorRequest request = new VisitorRequest();
+        request.setType(type);
+        ThreadTypeEnum threadType = request.formatType();
+        BaseSettingsEntity settings = switch (threadType) {
+            case AGENT -> agentRepository.findByUid(sid).orElseThrow(() -> notFound()).getSettings();
+            case WORKGROUP -> workgroupRepository.findByUid(sid).orElseThrow(() -> notFound()).getSettings();
+            case ROBOT -> robotRepository.findByUid(sid).orElseThrow(() -> notFound()).getSettings();
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported service type");
+        };
+        if (debug && StringUtils.hasText(settingsUid)) {
+            BaseSettingsEntity preview = switch (threadType) {
+                case AGENT -> agentSettingsRepository.findByUid(settingsUid).orElse(null);
+                case WORKGROUP -> workgroupSettingsRepository.findByUid(settingsUid).orElse(null);
+                case ROBOT -> robotSettingsRepository.findByUid(settingsUid).orElse(null);
+                default -> null;
+            };
+            if (preview != null) {
+                settings = preview;
+            }
+        }
+        ServiceSettingsEntity service = settings == null ? null
+                : ((debug || draft) && settings.getDraftServiceSettings() != null
+                    ? settings.getDraftServiceSettings() : settings.getServiceSettings());
+        return new EmbedSettings(service != null && Boolean.TRUE.equals(service.getEmbedDomainWhitelistEnabled()),
+                service == null || service.getEmbedDomainWhitelist() == null ? "" : service.getEmbedDomainWhitelist());
+    }
+
+    private ResponseStatusException notFound() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Service target not found");
+    }
 
     @ApiRateLimiter(value = 1, timeout = 1)
     @BlackIpFilter(title = "black", action = "init")

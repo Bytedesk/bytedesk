@@ -221,6 +221,12 @@ public class RobotLlm {
     @Convert(converter = StringListConverter.class)
     private List<String> tools = new ArrayList<>();
 
+    // handoffs list：允许交接的目标角色（与 tools 同构，逗号分隔存储；NULL/空串经转换器读为空列表）
+    @Builder.Default
+    @Column(name = "llm_handoffs", columnDefinition = TypeConsts.COLUMN_TYPE_TEXT)
+    @Convert(converter = StringListConverter.class)
+    private List<String> handoffs = new ArrayList<>();
+
     // tool_choice
     @Builder.Default
     @Column(name = "llm_tool_choice")

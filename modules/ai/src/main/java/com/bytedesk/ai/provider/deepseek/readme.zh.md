@@ -9,6 +9,7 @@ Bytedesk 的 DeepSeek 集成。`com.bytedesk.ai.provider.deepseek` 下并存两�
 
 - 官方文档：<https://api-docs.deepseek.com/zh-cn/>
 - 规划文档：[`docs/plans/2026-12-02-deepseek-provider-rest-api-plan.md`](../../../../../../../docs/plans/2026-12-02-deepseek-provider-rest-api-plan.md)
+- 机器人对话工具调用：[DeepSeek 机器人工具调用链](robot-tools.zh.md)
 
 ## 共用基础设施（根包）
 

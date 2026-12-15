@@ -31,7 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.bytedesk.core.config.properties.BytedeskProperties;
 import com.bytedesk.core.constant.I18Consts;
-import com.bytedesk.core.exception.GlobalExceptionHandler;
+import com.bytedesk.core.exception.handler.GlobalExceptionHandler;
 import com.bytedesk.core.kaptcha.KaptchaRedisService;
 import com.bytedesk.core.push.PushService;
 import com.bytedesk.core.push.PushCodeVerificationException;

@@ -15,12 +15,19 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.BeanUtils;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.modelmapper.ModelMapper;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import com.bytedesk.ai.robot.RobotRepository;
+import com.bytedesk.ai.robot.RobotEntity;
+import com.bytedesk.ai.robot.RobotLlm;
+import com.bytedesk.ai.robot.enums.RobotAgentCapabilityEnum;
+import com.bytedesk.ai.robot.enums.RobotTypeEnum;
+import com.bytedesk.ai.robot.settings.RobotRoutingSettingsEntity;
+import com.bytedesk.ai.robot.settings.RobotRoutingSettingsRequest;
 import com.bytedesk.ai.robot.settings.RobotRoutingSettingsService;
 import com.bytedesk.core.tag.TagRestService;
 import com.bytedesk.core.uid.UidUtils;
@@ -262,6 +269,113 @@ class WorkgroupSettingsRestServiceTest {
     }
 
     @Test
+    void updatePersistsAndValidatesWorkgroupAgentAssignments() {
+        WorkgroupSettingsEntity existing = WorkgroupSettingsEntity.builder()
+                .uid("settings-1")
+                .orgUid("org-1")
+                .build();
+        when(workgroupSettingsRepository.findByUid("settings-1")).thenReturn(Optional.of(existing));
+        when(robotRepository.findByUid("guard-1"))
+                .thenReturn(Optional.of(agent("guard-1", RobotAgentCapabilityEnum.GUARDRAIL)));
+        when(robotRepository.findByUid("mood-1"))
+                .thenReturn(Optional.of(agent("mood-1", RobotAgentCapabilityEnum.MOOD)));
+        when(robotRepository.findByUid("category-1"))
+                .thenReturn(Optional.of(agent("category-1", RobotAgentCapabilityEnum.CATEGORY)));
+        when(robotRepository.findByUid("human-1"))
+                .thenReturn(Optional.of(agent("human-1", RobotAgentCapabilityEnum.HUMAN_REQUEST)));
+
+        WorkgroupSettingsResponse response = workgroupSettingsRestService.update(
+                WorkgroupSettingsRequest.builder()
+                        .uid("settings-1")
+                        .robotRoutingSettings(RobotRoutingSettingsRequest.builder()
+                                .guardrailsEnabled(true)
+                                .guardrailAgentUids(java.util.List.of("guard-1"))
+                                .insightAgentUids(java.util.Map.of(
+                                        "MOOD", "mood-1",
+                                        "CATEGORY", "category-1",
+                                        "HUMAN_REQUEST", "human-1"))
+                                .build())
+                        .build());
+
+        RobotRoutingSettingsEntity draft = existing.getDraftRobotSettings();
+        assertThat(draft.getGuardrailsEnabled()).isTrue();
+        assertThat(draft.getGuardrailAgentUids()).containsExactly("guard-1");
+        assertThat(draft.getInsightAgentUids()).containsEntry("MOOD", "mood-1");
+        assertThat(response.getDraftRobotRoutingSettings().getInsightAgentUids())
+                .containsEntry("HUMAN_REQUEST", "human-1");
+    }
+
+    @Test
+    void updateRejectsWorkgroupAgentAssignmentWithWrongCapability() {
+        WorkgroupSettingsEntity existing = WorkgroupSettingsEntity.builder()
+                .uid("settings-1")
+                .orgUid("org-1")
+                .build();
+        when(workgroupSettingsRepository.findByUid("settings-1")).thenReturn(Optional.of(existing));
+        when(robotRepository.findByUid("mood-1"))
+                .thenReturn(Optional.of(agent("mood-1", RobotAgentCapabilityEnum.BUSINESS)));
+
+        assertThatThrownBy(() -> workgroupSettingsRestService.update(
+                WorkgroupSettingsRequest.builder()
+                        .uid("settings-1")
+                        .robotRoutingSettings(RobotRoutingSettingsRequest.builder()
+                                .insightAgentUids(java.util.Map.of("MOOD", "mood-1"))
+                                .build())
+                        .build()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("MOOD");
+    }
+
+    @Test
+    void updateRejectsEnabledGuardrailsWithoutSelectedAgents() {
+        WorkgroupSettingsEntity existing = WorkgroupSettingsEntity.builder()
+                .uid("settings-1")
+                .orgUid("org-1")
+                .build();
+        when(workgroupSettingsRepository.findByUid("settings-1")).thenReturn(Optional.of(existing));
+
+        assertThatThrownBy(() -> workgroupSettingsRestService.update(
+                WorkgroupSettingsRequest.builder()
+                        .uid("settings-1")
+                        .robotRoutingSettings(RobotRoutingSettingsRequest.builder()
+                                .guardrailsEnabled(true)
+                                .build())
+                        .build()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("guardrailAgentUids");
+    }
+
+    @Test
+    void publishCopiesAgentAssignmentsIntoAnIndependentPublishedSnapshot() {
+        org.mockito.Mockito.lenient().doAnswer(invocation -> {
+            BeanUtils.copyProperties(invocation.getArgument(0), invocation.getArgument(1),
+                    "id", "uid", "version", "createdAt", "updatedAt");
+            return null;
+        }).when(messageLeaveSettingsHelper).copyPropertiesExcludingIds(any(), any());
+        RobotRoutingSettingsEntity draft = RobotRoutingSettingsEntity.builder()
+                .uid("routing-draft")
+                .guardrailsEnabled(true)
+                .guardrailAgentUids(new java.util.ArrayList<>(java.util.List.of("guard-1")))
+                .insightAgentUids(new java.util.LinkedHashMap<>(java.util.Map.of("MOOD", "mood-1")))
+                .build();
+        WorkgroupSettingsEntity existing = WorkgroupSettingsEntity.builder()
+                .uid("settings-1")
+                .draftRobotSettings(draft)
+                .build();
+        when(workgroupSettingsRepository.findByUid("settings-1")).thenReturn(Optional.of(existing));
+
+        workgroupSettingsRestService.publish("settings-1");
+
+        assertThat(existing.getRobotSettings().getGuardrailsEnabled()).isTrue();
+        assertThat(existing.getRobotSettings().getGuardrailAgentUids()).containsExactly("guard-1");
+        assertThat(existing.getRobotSettings().getInsightAgentUids()).containsEntry("MOOD", "mood-1");
+        assertThat(existing.getRobotSettings().getGuardrailAgentUids())
+                .isNotSameAs(draft.getGuardrailAgentUids());
+        assertThat(existing.getRobotSettings().getInsightAgentUids())
+                .isNotSameAs(draft.getInsightAgentUids());
+    }
+
+    @Test
     void publishDoesNotResetTopLevelTagRoutingSetting() {
         WorkgroupSettingsEntity existing = WorkgroupSettingsEntity.builder()
                 .uid("settings-1")
@@ -288,5 +402,15 @@ class WorkgroupSettingsRestServiceTest {
         assertThatThrownBy(() -> workgroupSettingsRestService.handleOptimisticLockingFailureException(conflict, stale))
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class)
                 .hasMessageContaining("settings-1");
+    }
+
+    private RobotEntity agent(String uid, RobotAgentCapabilityEnum capability) {
+        return RobotEntity.builder()
+                .uid(uid)
+                .orgUid("org-1")
+                .type(RobotTypeEnum.LLM.name())
+                .agentCapability(capability.name())
+                .llm(RobotLlm.builder().enabled(true).build())
+                .build();
     }
 }

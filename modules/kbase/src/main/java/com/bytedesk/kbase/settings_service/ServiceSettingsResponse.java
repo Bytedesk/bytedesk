@@ -89,6 +89,10 @@ public class ServiceSettingsResponse implements Serializable {
      */
     private Boolean requireLogin;
 
+    private Boolean embedDomainWhitelistEnabled;
+
+    private String embedDomainWhitelist;
+
     // 输入联想开关
     // private Boolean showInputAssociation;
 
@@ -214,6 +218,8 @@ public class ServiceSettingsResponse implements Serializable {
                 .allowVisitorRecall(settings.getAllowVisitorRecall())
                 .visitorRecallMinutes(settings.getVisitorRecallMinutes())
                 .requireLogin(settings.getRequireLogin())
+                .embedDomainWhitelistEnabled(settings.getEmbedDomainWhitelistEnabled())
+                .embedDomainWhitelist(settings.getEmbedDomainWhitelist())
                 // .showInputAssociation(settings.getShowInputAssociation())
                 .showCaptcha(settings.getShowCaptcha())
                 .welcomeTip(settings.getWelcomeTip())

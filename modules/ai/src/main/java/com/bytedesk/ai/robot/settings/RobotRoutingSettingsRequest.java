@@ -13,6 +13,9 @@
  */
 package com.bytedesk.ai.robot.settings;
 
+import java.util.List;
+import java.util.Map;
+
 import com.bytedesk.core.base.BaseRequest;
 
 import jakarta.persistence.Embeddable;
@@ -63,5 +66,11 @@ public class RobotRoutingSettingsRequest extends BaseRequest {
     // private MessageLeaveSettings MessageLeaveSettings = new MessageLeaveSettings();
 
     private String robotUid;
+
+    private Boolean guardrailsEnabled;
+
+    private List<String> guardrailAgentUids;
+
+    private Map<String, String> insightAgentUids;
 
 }

@@ -90,7 +90,7 @@ class SpringAIVolcengineServiceResponsesTest {
         ReflectionTestUtils.setField(service, "promptHelper",
                 new PromptHelper(mock(com.bytedesk.core.message.MessageRestService.class)));
         ReflectionTestUtils.setField(service, "robotToolCallbackResolver",
-                (com.bytedesk.ai.tool.utils.RobotToolCallbackResolver) requested -> List.of());
+                (com.bytedesk.ai.utils.RobotToolCallbackResolver) requested -> List.of());
     }
 
     @AfterEach

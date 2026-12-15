@@ -15,6 +15,7 @@ import com.bytedesk.ai.springai.service.SkillTestService;
 import com.bytedesk.core.config.properties.BytedeskProperties;
 import com.bytedesk.core.utils.JsonResult;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -22,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 @RestController
+@RequiredArgsConstructor
 @RequestMapping("/spring/ai/api/v1/skills")
 @ConditionalOnBean(ChatModel.class)
 public class SkillTestController {
@@ -29,11 +31,6 @@ public class SkillTestController {
     private final SkillTestService skillTestService;
 
     private final BytedeskProperties bytedeskProperties;
-
-    public SkillTestController(SkillTestService skillTestService, BytedeskProperties bytedeskProperties) {
-        this.skillTestService = skillTestService;
-        this.bytedeskProperties = bytedeskProperties;
-    }
 
     /**
      * Skills 聊天接口

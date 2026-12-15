@@ -9,17 +9,40 @@ Object.entries(e).forEach(([e, t]) => {
 	fallbackLocale: "en",
 	initialLocale: o()
 });
-var c = null, l = 0, u = (e, a) => (t.debug("config", a, e), i(() => {
-	l++;
-	let e = {
-		...a,
-		locale: a.locale || o() || "zh-cn"
+var c = (e) => typeof e == "string" || e instanceof HTMLElement ? e : null, l = null, u = 0, d = "floating", f = null, p = void 0, m = void 0, h = (e, t) => e === "inline" && t?.mode !== "fixed-right", g = (e, a) => {
+	t.debug("config", a, e);
+	let s = (t) => {
+		let r = m ?? t.mode, i = {
+			...h(r, t.inlineConfig) ? {
+				...t,
+				mode: r,
+				container: t.container || e
+			} : {
+				...t,
+				mode: r
+			},
+			locale: t.locale || o() || "zh-cn",
+			onToggleViewMode: (e) => {
+				m = e, d = e, t.onToggleViewMode?.(e);
+			}
+		}, a = i.mode || "floating", s = c(i.container);
+		l && (h(d, p) !== h(a, t.inlineConfig) || h(a, t.inlineConfig) && f !== s) && (l.destroy(), l = null, delete window.bytedesk), d = a, f = s, p = t.inlineConfig, l ? (window.bytedesk = l, l.setConfig(i, {
+			replaceChatConfig: !0,
+			replaceTabsConfig: !0
+		})) : (l = new n(i), window.bytedesk = l, l.init());
 	};
-	c || (c = new n(e), c.init());
-}), r(() => {
-	l--, l <= 0 && setTimeout(() => {
-		c && l <= 0 && (c.destroy(), c = null, l = 0);
-	}, 100);
-}), { destroy() {} });
+	return i(() => {
+		u++, s(a);
+	}), r(() => {
+		u--, u <= 0 && setTimeout(() => {
+			l && u <= 0 && (l.destroy(), l = null, d = "floating", f = null, p = void 0, m = void 0, delete window.bytedesk, u = 0);
+		}, 100);
+	}), {
+		update(e) {
+			s(e);
+		},
+		destroy() {}
+	};
+};
 //#endregion
-export { u as BytedeskSvelte };
+export { g as BytedeskSvelte };

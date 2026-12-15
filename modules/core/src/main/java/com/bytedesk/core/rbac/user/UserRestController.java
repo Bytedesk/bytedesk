@@ -13,14 +13,10 @@
  */
 package com.bytedesk.core.rbac.user;
 
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
-import org.springframework.context.MessageSource;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -30,6 +26,7 @@ import org.springframework.web.bind.annotation.*;
 import com.bytedesk.core.annotation.ActionAnnotation;
 import com.bytedesk.core.base.BaseRestControllerOverride;
 import com.bytedesk.core.base.ExcelExportUtils;
+import com.bytedesk.core.constant.BytedeskConsts;
 import com.bytedesk.core.constant.I18Consts;
 import com.bytedesk.core.exception.BusinessException;
 import com.bytedesk.core.login_log.LoginLogFailReasons;
@@ -60,14 +57,8 @@ import io.swagger.v3.oas.annotations.Operation;
 @Description("User Management Controller - User management APIs for user CRUD operations")
 public class UserRestController extends BaseRestControllerOverride<UserRequest> {
 
-    private static final DateTimeFormatter EXPORT_DATETIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-
     // 昵称、用户名、手机、邮箱、当前组织、当前角色、描述、启用、超级管理员、性别、注册来源、创建时间、更新时间
     private static final int[] EXPORT_COLUMN_WIDTHS = {20, 20, 20, 25, 20, 25, 25, 10, 12, 10, 15, 20, 20};
-
-    private static final String SEX_I18N_PREFIX = "export.user.sex.";
-
-    private static final String REGISTER_SOURCE_I18N_PREFIX = "export.user.registerSource.";
 
     private final UserRestService userRestService;
 
@@ -76,8 +67,6 @@ public class UserRestController extends BaseRestControllerOverride<UserRequest> 
     private final PushService pushService;
 
     private final AuthService authService;
-
-    private final MessageSource messageSource;
 
     private final LoginLogService loginLogService;
 
@@ -199,12 +188,12 @@ public class UserRestController extends BaseRestControllerOverride<UserRequest> 
     public Object export(UserRequest request, HttpServletResponse response) {
         try {
             Locale locale = ExcelExportUtils.resolveLocale(request);
-            String sheetName = localize("export.user.sheet", "User", locale);
-            String filePrefix = localize("export.user.file.prefix", "User", locale);
+            String sheetName = userRestService.buildExportSheetName(locale);
+            String filePrefix = userRestService.buildExportFilePrefix(locale);
 
             Page<UserEntity> userPage = userRestService.queryByOrgEntity(request);
             List<List<Object>> rows = userPage.getContent().stream()
-                    .map(entity -> buildExportRow(userRestService.convertToExcel(entity), locale))
+                    .map(entity -> userRestService.buildExportRow(userRestService.convertToExcel(entity), locale))
                     .collect(Collectors.toList());
 
             ExcelExportUtils.writeCustomExcel(
@@ -212,120 +201,18 @@ public class UserRestController extends BaseRestControllerOverride<UserRequest> 
                 request,
                 sheetName,
                 filePrefix,
-                buildExportHead(locale),
+                userRestService.buildExportHead(locale),
                 rows,
                 EXPORT_COLUMN_WIDTHS);
         } catch (Exception e) {
             log.error("export user failed: request={}", request, e);
             response.reset();
-            response.setContentType("application/json");
-            response.setCharacterEncoding("utf-8");
+            response.setContentType(BytedeskConsts.CONTENT_TYPE_APPLICATION_JSON);
+            response.setCharacterEncoding(BytedeskConsts.CHARSET_UTF_8);
             String message = e.getMessage() != null ? e.getMessage() : e.toString();
             return JsonResult.error(message);
         }
         return "";
-    }
-
-    private List<List<String>> buildExportHead(Locale locale) {
-        return List.of(
-                List.of(localize("export.user.column.nickname", "Nickname", locale)),
-                List.of(localize("export.user.column.username", "Username", locale)),
-                List.of(localize("export.user.column.mobile", "Mobile", locale)),
-                List.of(localize("export.user.column.email", "Email", locale)),
-                List.of(localize("export.user.column.currentOrganization", "Current Organization", locale)),
-                List.of(localize("export.user.column.currentRoles", "Current Roles", locale)),
-                List.of(localize("export.user.column.description", "Description", locale)),
-                List.of(localize("export.user.column.enabled", "Enabled", locale)),
-                List.of(localize("export.user.column.superUser", "Super Admin", locale)),
-                List.of(localize("export.user.column.sex", "Gender", locale)),
-                List.of(localize("export.user.column.registerSource", "Register Source", locale)),
-                List.of(localize("export.user.column.createdAt", "Created At", locale)),
-                List.of(localize("export.user.column.updatedAt", "Updated At", locale)));
-    }
-
-    private List<Object> buildExportRow(UserExcel excel, Locale locale) {
-        return List.of(
-                // 昵称可能为 i18n key（如 i18n.file.assistant.name、i18n.system.notification），按请求语言翻译
-                localizeI18nKey(excel.getNickname(), locale),
-                nullableToEmpty(excel.getUsername()),
-                nullableToEmpty(excel.getMobile()),
-                nullableToEmpty(excel.getEmail()),
-                // 组织名称可能为 i18n key，与前端 translateString 对齐
-                localizeI18nKey(excel.getCurrentOrganizationName(), locale),
-                // 角色名称（ROLE_* / i18n.* / 自定义），逐个翻译后拼接
-                localizeJoinedValues(excel.getCurrentRoles(), locale),
-                // 描述可能为 i18n key（如 i18n.user.description），按请求语言翻译
-                localizeI18nKey(excel.getDescription(), locale),
-                localizeBoolean(excel.getEnabled(), "export.user.enabled.", locale),
-                localizeBoolean(excel.getSuperUser(), "export.user.superUser.", locale),
-                localizeEnumValue(excel.getSex(), SEX_I18N_PREFIX, locale),
-                localizeEnumValue(excel.getRegisterSource(), REGISTER_SOURCE_I18N_PREFIX, locale),
-                formatExportDateTime(excel.getCreatedAt()),
-                formatExportDateTime(excel.getUpdatedAt()));
-    }
-
-    /**
-     * 翻译 i18n.* 前缀的国际化 key，非 key 内容原样返回（与前端 translateString 行为对齐）
-     */
-    private String localizeI18nKey(String value, Locale locale) {
-        if (!StringUtils.hasText(value)) {
-            return "";
-        }
-        if (!value.startsWith(I18Consts.I18N_PREFIX)) {
-            return value;
-        }
-        return messageSource.getMessage(value, null, value, locale);
-    }
-
-    /**
-     * 逗号分隔的多个值逐个翻译（如 "ROLE_ADMIN, ROLE_USER" -> "组织管理员, 用户"），
-     * 支持 ROLE_* 与 i18n.* 前缀，自定义角色名原样保留
-     */
-    private String localizeJoinedValues(String joined, Locale locale) {
-        if (!StringUtils.hasText(joined)) {
-            return "";
-        }
-        return Arrays.stream(joined.split(", "))
-                .map(value -> {
-                    if (value.startsWith(I18Consts.I18N_PREFIX) || value.startsWith("ROLE_")) {
-                        return messageSource.getMessage(value, null, value, locale);
-                    }
-                    return value;
-                })
-                .collect(Collectors.joining(", "));
-    }
-
-    /**
-     * 布尔值翻译（是/否、启用/禁用），词条缺失时回退 true/false
-     */
-    private String localizeBoolean(Boolean value, String keyPrefix, Locale locale) {
-        if (value == null) {
-            return "";
-        }
-        return messageSource.getMessage(keyPrefix + value, null, String.valueOf(value), locale);
-    }
-
-    /**
-     * 枚举值翻译（如 MALE -> 男），枚举名转小写作为词条后缀，未知值原样返回
-     */
-    private String localizeEnumValue(String value, String keyPrefix, Locale locale) {
-        if (!StringUtils.hasText(value)) {
-            return "";
-        }
-        String key = keyPrefix + value.toLowerCase(Locale.ROOT);
-        return messageSource.getMessage(key, null, value, locale);
-    }
-
-    private String localize(String key, String defaultMessage, Locale locale) {
-        return messageSource.getMessage(key, null, defaultMessage, locale);
-    }
-
-    private String formatExportDateTime(ZonedDateTime dateTime) {
-        return dateTime != null ? EXPORT_DATETIME_FORMATTER.format(dateTime) : "";
-    }
-
-    private String nullableToEmpty(String value) {
-        return value == null ? "" : value;
     }
 
     @Operation(summary = "Get Current User Profile", description = "Retrieve the profile of the current user")

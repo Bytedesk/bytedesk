@@ -30,6 +30,8 @@ public interface WorkgroupRepository extends JpaRepository<WorkgroupEntity, Long
 
     Optional<WorkgroupEntity> findByUid(String uid);
 
+    Optional<WorkgroupEntity> findByUidAndOrgUidAndDeletedFalse(String uid, String orgUid);
+
     /**
      * 按 uid 查询并一次性预加载运行时所需的全部 settings 关联（published + draft）及 agents。
      * 替代原先在 service 层通过 toString() 逐个触发懒加载的做法（每次 40+ 条 SQL），消除 N+1 查询。

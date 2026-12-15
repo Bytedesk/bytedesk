@@ -100,6 +100,10 @@ public class ServiceSettingsRequest  implements Serializable {
     @Builder.Default
     private Boolean requireLogin = false;
 
+    private Boolean embedDomainWhitelistEnabled;
+
+    private String embedDomainWhitelist;
+
     // 输入联想开关
     // @Builder.Default
     // private Boolean showInputAssociation = false;

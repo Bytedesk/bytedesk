@@ -18,10 +18,15 @@ import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 
 public interface LlmProviderRepository extends JpaRepository<LlmProviderEntity, Long>, JpaSpecificationExecutor<LlmProviderEntity> {
     
     Optional<LlmProviderEntity> findByUid(String uid);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<LlmProviderEntity> findLockedByUid(String uid);
 
     List<LlmProviderEntity> findByTypeAndLevelAndDeletedFalse(String type, String level);
 

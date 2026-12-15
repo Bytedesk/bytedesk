@@ -52,6 +52,17 @@ export declare class BytedeskAngular {
 declare interface BytedeskConfig {
     isDebug?: boolean;
     forceRefresh?: boolean;
+    mode?: 'floating' | 'inline';
+    container?: string | HTMLElement;
+    inlineConfig?: {
+        autoShow?: boolean;
+        showBubble?: boolean;
+        mode?: 'container' | 'fixed-right';
+        width?: number;
+        zIndex?: number;
+        offsetTop?: number;
+        offsetBottom?: number;
+    };
     apiUrl?: string;
     htmlUrl?: string;
     embedUrl?: string;
@@ -67,6 +78,40 @@ declare interface BytedeskConfig {
     autoPopupDelay?: number;
     draggable?: boolean;
     locale?: string;
+    /**
+     * 是否在 ChatHeader 显示“切换显示模式”按钮（弹窗 <-> 嵌入页面右侧）。
+     * 默认 false（不显示）。设为 true 可显示该按钮。
+     * 仅在嵌入宿主（window.parent !== window）时生效。
+     */
+    showToggleViewModeButton?: boolean;
+    /**
+     * 是否在 ChatHeader 左侧显示“历史会话”按钮（打开左侧抽屉，可查看历史会话消息或新建会话）。
+     * 默认 false（不显示）。
+     * 支持运行时通过 setConfig({ showHistoryButton }) 原地同步到已打开的聊天窗口，不会重载 iframe。
+     */
+    showHistoryButton?: boolean;
+    /**
+     * 是否在 ChatHeader 显示“居中放大”按钮：点击后在当前宿主页面内将聊天窗口居中放大
+     *（不新开浏览器 tab、不重载聊天页面），再次点击恢复到原来的位置和大小。
+     * 仅在嵌入宿主（window.parent !== window）的弹窗（floating）模式下生效。
+     * 默认 true（显示）。支持运行时通过 setConfig({ showCenterMaximizeButton }) 原地同步，不重载 iframe。
+     */
+    showCenterMaximizeButton?: boolean;
+    /**
+     * 是否在 ChatHeader 显示“最大化”按钮：点击后在新的浏览器 tab 中打开聊天页面。
+     * 默认 false（隐藏）。支持运行时通过 setConfig 原地同步。
+     */
+    showMaximizeButton?: boolean;
+    /**
+     * 是否在 ChatHeader 显示“最小化”按钮。默认 true（显示）。
+     * 支持运行时通过 setConfig 原地同步。
+     */
+    showMinimizeButton?: boolean;
+    /**
+     * 是否在 ChatHeader 显示“关闭”按钮。默认 true（显示）。
+     * 支持运行时通过 setConfig 原地同步。
+     */
+    showCloseButton?: boolean;
     inviteConfig?: InviteConfig;
     tabsConfig?: TabsConfig;
     bubbleConfig?: BubbleConfig;
@@ -86,6 +131,34 @@ declare interface BytedeskConfig {
     onMessageBubbleClick?: (event: MessageBubbleClickEvent) => void;
     onConfigChange?: (config: BytedeskConfig) => void;
     onVisitorInfo?: (uid: string, visitorUid: string) => void;
+    /**
+     * 切换显示模式回调（弹窗 <-> 嵌入页面右侧）。
+     * 当 iframe 内 ChatHeader 点击切换按钮时触发。
+     *
+     * 默认（handleViewModeSwitchInternally 未设为 false）时，SDK 先原地切换显示模式
+     *（复用同一个 iframe，不销毁实例、不重载聊天页面），切换完成后再调用本回调通知宿主，
+     * 宿主通常只需同步自身的 UI 状态（例如通过 onConfigChange 回写的 config.mode）。
+     *
+     * 若宿主需要自行接管切换（例如自己做 destroy / remount），请同时：
+     *   1. 设置 handleViewModeSwitchInternally: false
+     *   2. 提供本回调
+     * 此时 SDK 不会自行切换，只把 nextMode 交给回调。
+     * nextMode: 'floating' | 'inline'
+     */
+    onToggleViewMode?: (nextMode: 'floating' | 'inline') => void;
+    /**
+     * 是否由 SDK 内部处理显示模式切换（弹窗 <-> 嵌入页面右侧），默认 true。
+     * - true（默认）：SDK 原地切换（复用同一个 iframe，不重载聊天页面），然后调用 onToggleViewMode 通知宿主。
+     * - false：SDK 不自行切换，只调用 onToggleViewMode，由宿主接管（兼容旧的 destroy / remount 用法）。
+     * 未提供 onToggleViewMode 时，无论此值如何，均由 SDK 自行切换。
+     */
+    handleViewModeSwitchInternally?: boolean;
+    /**
+     * “居中放大”状态变化回调。点击 ChatHeader 的“居中放大”按钮、点击遮罩空白处、
+     * 或宿主直接调用 toggleCenterMaximize() 导致状态变化时触发。
+     * maximized: true = 已在当前页面内居中放大；false = 已恢复到原位置和大小
+     */
+    onCenterMaximizeChange?: (maximized: boolean) => void;
 }
 
 declare interface ChatConfig {
@@ -111,7 +184,8 @@ declare interface ChatConfig {
     loadHistory?: boolean;
     threadDetail?: string | boolean;
     visitorProfile?: string | boolean;
-    [key: string]: string | number | boolean | undefined;
+    tags?: string | string[];
+    [key: string]: string | number | boolean | string[] | undefined;
 }
 
 declare interface FeedbackConfig {
@@ -193,6 +267,9 @@ declare interface Theme {
 declare interface WindowConfig {
     width?: number;
     height?: number;
+    centerMaxWidth?: number;
+    centerMaxHeight?: number;
+    zIndex?: number;
 }
 
 export { }

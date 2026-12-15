@@ -73,6 +73,13 @@ public interface ThreadRepository extends JpaRepository<ThreadEntity, Long>, Jpa
 
         Page<ThreadEntity> findByOwnerAndHideAndDeleted(UserEntity owner, Boolean hide, Boolean deleted, Pageable pageable);
 
+        /** airline 演示会话列表：按 owner 与 topic 前缀（org/airline/）列出，最近更新优先 */
+        List<ThreadEntity> findByOwnerAndTopicStartingWithAndDeletedFalseOrderByUpdatedAtDesc(UserEntity owner,
+                        String topicPrefix);
+
+        List<ThreadEntity> findByUserUidAndTopicStartingWithAndDeletedFalseOrderByUpdatedAtDesc(String userUid,
+                        String topicPrefix);
+
         List<ThreadEntity> findFirstByTopic(String topic);
         
         List<ThreadEntity> findByStatusAndDeleted(String status, Boolean deleted);

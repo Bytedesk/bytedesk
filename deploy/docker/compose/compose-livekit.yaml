@@ -1,0 +1,24 @@
+# LiveKit Server: optional, independent of the existing coturn + janus stack.
+services:
+  bytedesk-livekit:
+    image: livekit/livekit-server:v1.14.0
+    container_name: livekit-bytedesk
+    restart: always
+    environment:
+      LIVEKIT_KEYS: "'${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY in .env}': '${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET in .env}'"
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: ${LIVEKIT_RTC_TCP_PORT:-17881}
+          udp_port: ${LIVEKIT_RTC_UDP_PORT:-17882}
+          node_ip: ${LIVEKIT_NODE_IP:?Set LIVEKIT_NODE_IP in .env}
+    ports:
+      - "${LIVEKIT_SIGNAL_HOST_PORT:-17880}:7880/tcp"
+      - "${LIVEKIT_RTC_TCP_PORT:-17881}:${LIVEKIT_RTC_TCP_PORT:-17881}/tcp"
+      - "${LIVEKIT_RTC_UDP_PORT:-17882}:${LIVEKIT_RTC_UDP_PORT:-17882}/udp"
+    networks:
+      - bytedesk-network
+
+networks:
+  bytedesk-network:
+    driver: bridge

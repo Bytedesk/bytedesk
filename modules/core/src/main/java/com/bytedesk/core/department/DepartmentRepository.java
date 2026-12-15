@@ -37,6 +37,8 @@ public interface DepartmentRepository extends JpaRepository<DepartmentEntity, Lo
 
     Optional<DepartmentEntity> findByUid(String uid);
 
+    Optional<DepartmentEntity> findByUidAndOrgUidAndDeletedFalse(String uid, String orgUid);
+
     Boolean existsByNameAndOrgUidAndDeletedFalse(String name, String orgUid);
 
     Boolean existsByUid(String uid);

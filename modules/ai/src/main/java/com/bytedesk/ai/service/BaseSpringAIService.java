@@ -38,7 +38,7 @@ import com.bytedesk.ai.springai.adviser.AdvisorChainFactory;
 import com.bytedesk.ai.springai.adviser.RagQueryRewriteHelper;
 import com.bytedesk.ai.springai.config.ChatClientBuilderFactory;
 import com.bytedesk.ai.springai.service.ChatClientInfoService;
-import com.bytedesk.ai.tool.utils.RobotToolCallbackResolver;
+import com.bytedesk.ai.utils.RobotToolCallbackResolver;
 import com.bytedesk.core.constant.I18Consts;
 import com.bytedesk.core.message.IMessageSendService;
 import com.bytedesk.core.message.MessagePersistCache;
@@ -977,14 +977,18 @@ public abstract class BaseSpringAIService implements SpringAIService {
     }
 
     /**
-     * 从 messageProtobuf 提取 conversationId（= threadTopic，与 PromptHelper 手动历史同键，见规划 v3.2）。
+     * 从 messageProtobuf 提取 conversationId，供 Memory Advisor 按会话隔离记忆。
+     * <p>优先取 {@code thread.uid}：同一 topic 下可能存在多个 thread（访客端 forceNewThread 新建会话），
+     * 若按 topic 作为记忆键，新会话会继承旧会话的 AI 记忆。仅在消息未携带 thread.uid 时回退到 topic，
+     * 以兼容存量数据。</p>
      * messageProtobufQuery 或其 thread 为 null 时返回 null（健康检查、无 thread 请求走无记忆路径）。
      */
     protected String extractConversationId(MessageProtobuf messageProtobufQuery) {
         if (messageProtobufQuery == null || messageProtobufQuery.getThread() == null) {
             return null;
         }
-        return messageProtobufQuery.getThread().getTopic();
+        String threadUid = messageProtobufQuery.getThread().getUid();
+        return StringUtils.hasText(threadUid) ? threadUid : messageProtobufQuery.getThread().getTopic();
     }
 
     /**

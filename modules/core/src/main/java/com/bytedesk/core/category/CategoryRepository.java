@@ -29,6 +29,9 @@ public interface CategoryRepository extends JpaRepository<CategoryEntity, Long>,
                     Boolean deleted);
             
     Optional<CategoryEntity> findByNameAndTypeAndOrgUidAndLevelAndPlatformAndDeletedFalse(String name, String type, String orgUid, String level, String platform);
+
+    Optional<CategoryEntity> findByNameAndTypeAndOrgUidAndLevelAndPlatform(String name, String type, String orgUid,
+            String level, String platform);
             
     Optional<CategoryEntity> findByNameAndTypeAndLevelAndPlatformAndDeletedFalse(String name, String type, String level, String platform);
 

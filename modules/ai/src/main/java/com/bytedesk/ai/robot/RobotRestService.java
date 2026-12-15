@@ -13,6 +13,7 @@
  */
 package com.bytedesk.ai.robot;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -109,6 +110,11 @@ public class RobotRestService extends BaseRestServiceWithExport<RobotEntity, Rob
     // "T(org.springframework.util.ObjectUtils).isEmpty(#result)")
     public Optional<RobotEntity> findByNameAndOrgUidAndDeletedFalse(String name, String orgUid) {
         return robotRepository.findByNameAndOrgUidAndDeletedFalse(name, orgUid);
+    }
+
+    /** Includes soft-deleted robots so explicit initialization can restore fixed demo records. */
+    public Optional<RobotEntity> findByNameAndOrgUid(String name, String orgUid) {
+        return robotRepository.findByNameAndOrgUid(name, orgUid);
     }
 
     // @Cacheable(value = CACHE_EXISTS, key = "'exists_' + #uid", condition = "#uid
@@ -932,6 +938,33 @@ public class RobotRestService extends BaseRestServiceWithExport<RobotEntity, Rob
         RobotEntity savedRobot = save(robot);
         if (savedRobot == null) {
             throw new RuntimeException("update robot prompt " + request.getUid() + " failed");
+        }
+        return convertToResponse(savedRobot);
+    }
+
+    @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CACHE_ENTITY, key = "'uid_' + #request.uid", condition = "#request != null && #request.uid != null", beforeInvocation = true),
+            @CacheEvict(value = CACHE_EXISTS, key = "'exists_' + #request.uid", condition = "#request != null && #request.uid != null", beforeInvocation = true),
+            @CacheEvict(value = CACHE_NAME_ORG, allEntries = true, beforeInvocation = true)
+    }, put = {
+            @CachePut(value = CACHE_RESP, key = "'uid_' + #result.uid", unless = "#result == null")
+    })
+    public RobotResponse updateRegisteredAgentTools(RobotRequest request) {
+        if (request == null || !StringUtils.hasText(request.getUid()) || request.getLlm() == null) {
+            throw new IllegalArgumentException("robot uid and tool configuration are required");
+        }
+        RobotEntity robot = findByUid(request.getUid())
+                .orElseThrow(() -> new NotFoundException("Robot not found with UID: " + request.getUid()));
+        RobotLlm llm = robot.getLlm() == null ? new RobotLlm() : robot.getLlm();
+        List<String> tools = request.getLlm().getTools() == null
+                ? List.of()
+                : request.getLlm().getTools();
+        llm.setTools(new ArrayList<>(tools));
+        robot.setLlm(llm);
+        RobotEntity savedRobot = save(robot);
+        if (savedRobot == null) {
+            throw new RuntimeException("update robot tools " + request.getUid() + " failed");
         }
         return convertToResponse(savedRobot);
     }

@@ -142,6 +142,16 @@ public class MessageRestService extends BaseRestService<MessageEntity, MessageRe
     }
 
     /**
+     * 按会话 uid 查询最近 n 条消息。
+     * 同一 topic 下可能存在多个 thread（访客端 forceNewThread 新建会话），AI 上下文按 thread 隔离时应使用此方法，
+     * 避免新会话继承同 topic 旧会话的历史。
+     */
+    public List<MessageEntity> getRecentMessagesByThreadUid(String threadUid, int limit) {
+        PageRequest pageRequest = PageRequest.of(0, limit);
+        return messageRepository.findLatestByThreadUidOrderByCreatedAtDesc(threadUid, pageRequest);
+    }
+
+    /**
      * 统计同事(MEMBER)会话“对我的未读消息数”（跨正反两个 topic 聚合）。
      * 详见 {@link MessageRepository#countMemberUnreadByTopics} 的口径说明。
      */

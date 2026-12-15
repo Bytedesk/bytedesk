@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
-import org.springframework.context.MessageSource;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -24,7 +23,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.bytedesk.core.base.ExcelExportUtils;
-import com.bytedesk.core.constant.I18Consts;
+import com.bytedesk.core.constant.BytedeskConsts;
+import com.bytedesk.core.utils.I18nMessageHelper;
 import com.bytedesk.core.utils.JsonResult;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -55,7 +55,7 @@ public class LoginLogRestController {
 
     private final LoginLogRestService loginLogRestService;
 
-    private final MessageSource messageSource;
+    private final I18nMessageHelper i18nMessageHelper;
 
     @Operation(summary = "Query Login Logs", description = "Query login/password-change audit logs (super admin only)")
     @PreAuthorize(LoginLogPermissions.HAS_LOGIN_LOG_READ)
@@ -83,8 +83,8 @@ public class LoginLogRestController {
     public Object export(LoginLogRequest request, HttpServletResponse response) {
         try {
             Locale locale = ExcelExportUtils.resolveLocale(request);
-            String sheetName = localize("export.login.log.sheet", "Login Log", locale);
-            String filePrefix = localize("export.login.log.file.prefix", "Login Log", locale);
+            String sheetName = i18nMessageHelper.localize("export.login.log.sheet", "Login Log", locale);
+            String filePrefix = i18nMessageHelper.localize("export.login.log.file.prefix", "Login Log", locale);
 
             Page<LoginLogEntity> page = loginLogRestService.queryByOrgEntity(request);
             List<List<Object>> rows = page.getContent().stream()
@@ -102,8 +102,8 @@ public class LoginLogRestController {
         } catch (Exception e) {
             log.error("export login log failed: {}", request, e);
             response.reset();
-            response.setContentType("application/json");
-            response.setCharacterEncoding("utf-8");
+            response.setContentType(BytedeskConsts.CONTENT_TYPE_APPLICATION_JSON);
+            response.setCharacterEncoding(BytedeskConsts.CHARSET_UTF_8);
             String message = e.getMessage() != null ? e.getMessage() : e.toString();
             return JsonResult.error(message);
         }
@@ -112,60 +112,36 @@ public class LoginLogRestController {
 
     private List<List<String>> buildExportHead(Locale locale) {
         return List.of(
-                List.of(localize("export.login.log.column.createdAt", "Created At", locale)),
-                List.of(localize("export.login.log.column.category", "Category", locale)),
-                List.of(localize("export.login.log.column.method", "Method", locale)),
-                List.of(localize("export.login.log.column.result", "Result", locale)),
-                List.of(localize("export.login.log.column.failReason", "Fail Reason", locale)),
-                List.of(localize("export.login.log.column.identifier", "Identifier", locale)),
-                List.of(localize("export.login.log.column.username", "Username", locale)),
-                List.of(localize("export.login.log.column.nickname", "Nickname", locale)),
-                List.of(localize("export.login.log.column.mobile", "Mobile", locale)),
-                List.of(localize("export.login.log.column.email", "Email", locale)),
-                List.of(localize("export.login.log.column.ip", "IP", locale)),
-                List.of(localize("export.login.log.column.ipLocation", "IP Location", locale)),
-                List.of(localize("export.login.log.column.channel", "Channel", locale)));
+                List.of(i18nMessageHelper.localize("export.login.log.column.createdAt", "Created At", locale)),
+                List.of(i18nMessageHelper.localize("export.login.log.column.category", "Category", locale)),
+                List.of(i18nMessageHelper.localize("export.login.log.column.method", "Method", locale)),
+                List.of(i18nMessageHelper.localize("export.login.log.column.result", "Result", locale)),
+                List.of(i18nMessageHelper.localize("export.login.log.column.failReason", "Fail Reason", locale)),
+                List.of(i18nMessageHelper.localize("export.login.log.column.identifier", "Identifier", locale)),
+                List.of(i18nMessageHelper.localize("export.login.log.column.username", "Username", locale)),
+                List.of(i18nMessageHelper.localize("export.login.log.column.nickname", "Nickname", locale)),
+                List.of(i18nMessageHelper.localize("export.login.log.column.mobile", "Mobile", locale)),
+                List.of(i18nMessageHelper.localize("export.login.log.column.email", "Email", locale)),
+                List.of(i18nMessageHelper.localize("export.login.log.column.ip", "IP", locale)),
+                List.of(i18nMessageHelper.localize("export.login.log.column.ipLocation", "IP Location", locale)),
+                List.of(i18nMessageHelper.localize("export.login.log.column.channel", "Channel", locale)));
     }
 
     private List<Object> buildExportRow(LoginLogEntity entity, Locale locale) {
         LoginLogExcel excel = loginLogRestService.convertToExcel(entity);
         return Arrays.asList(
-                nullableToEmpty(excel.getCreatedAt()),
-                nullableToEmpty(localizeValue("i18n.login.log.category." + entity.getCategory(), entity.getCategory(), locale)),
-                nullableToEmpty(localizeValue("i18n.login.log.method." + entity.getMethod(), entity.getMethod(), locale)),
-                nullableToEmpty(localizeValue("i18n.login.log.result." + entity.getResult(), entity.getResult(), locale)),
-                nullableToEmpty(localizeValue(excel.getFailReason(), excel.getFailReason(), locale)),
-                nullableToEmpty(excel.getIdentifier()),
-                nullableToEmpty(excel.getUsername()),
-                nullableToEmpty(excel.getNickname()),
-                nullableToEmpty(excel.getMobile()),
-                nullableToEmpty(excel.getEmail()),
-                nullableToEmpty(excel.getIp()),
-                nullableToEmpty(excel.getIpLocation()),
-                nullableToEmpty(excel.getChannel()));
-    }
-
-    /**
-     * 与 ActionRestController#localizeActionValue 行为一致：
-     * 以 i18n. 开头的 key 翻译为当前语言（支持 | 分隔传参），其余原样返回。
-     */
-    private String localizeValue(String value, String fallback, Locale locale) {
-        if (value == null || value.isBlank()) {
-            return fallback;
-        }
-        if (!value.startsWith(I18Consts.I18N_PREFIX)) {
-            return value;
-        }
-        String[] parts = value.split("\\|");
-        String[] args = parts.length > 1 ? Arrays.copyOfRange(parts, 1, parts.length) : null;
-        return messageSource.getMessage(parts[0], args, fallback, locale);
-    }
-
-    private String localize(String key, String defaultMessage, Locale locale) {
-        return messageSource.getMessage(key, null, defaultMessage, locale);
-    }
-
-    private String nullableToEmpty(String value) {
-        return value == null ? "" : value;
+                i18nMessageHelper.nullableToEmpty(excel.getCreatedAt()),
+                i18nMessageHelper.nullableToEmpty(i18nMessageHelper.localizeValue("i18n.login.log.category." + entity.getCategory(), entity.getCategory(), locale)),
+                i18nMessageHelper.nullableToEmpty(i18nMessageHelper.localizeValue("i18n.login.log.method." + entity.getMethod(), entity.getMethod(), locale)),
+                i18nMessageHelper.nullableToEmpty(i18nMessageHelper.localizeValue("i18n.login.log.result." + entity.getResult(), entity.getResult(), locale)),
+                i18nMessageHelper.nullableToEmpty(i18nMessageHelper.localizeValue(excel.getFailReason(), excel.getFailReason(), locale)),
+                i18nMessageHelper.nullableToEmpty(excel.getIdentifier()),
+                i18nMessageHelper.nullableToEmpty(excel.getUsername()),
+                i18nMessageHelper.nullableToEmpty(excel.getNickname()),
+                i18nMessageHelper.nullableToEmpty(excel.getMobile()),
+                i18nMessageHelper.nullableToEmpty(excel.getEmail()),
+                i18nMessageHelper.nullableToEmpty(excel.getIp()),
+                i18nMessageHelper.nullableToEmpty(excel.getIpLocation()),
+                i18nMessageHelper.nullableToEmpty(excel.getChannel()));
     }
 }

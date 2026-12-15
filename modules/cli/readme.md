@@ -144,3 +144,10 @@ Current limitations:
 - local startup usually requires the backend running and reachable, commonly on `http://127.0.0.1:9003`
 
 More REST-backed command groups can be added on top of the same runtime without introducing an external CLI framework.
+
+The same Maven module also builds an optional MCP stdio server artifact. The regular CLI JAR remains unchanged; the MCP server is available as a separate `-mcp.jar`:
+
+```bash
+./starter/mvnw -f pom.xml -pl modules/cli -am -DskipTests package
+java -jar modules/cli/target/bytedesk-module-cli-5.6.0-mcp.jar
+```
