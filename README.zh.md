@@ -167,6 +167,7 @@ bytedesk/
 
 ## 开源客户端
 
+- [微语Cli](https://github.com/Bytedesk/bytedesk-cli)
 - [桌面客户端](https://github.com/Bytedesk/bytedesk-desktop)
 - [QT桌面客户端](https://github.com/Bytedesk/bytedesk-qt)
 - [移动客户端](https://github.com/Bytedesk/bytedesk-mobile)

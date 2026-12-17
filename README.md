@@ -174,6 +174,7 @@ bytedesk/
 
 ## Open Source Client
 
+- [bytedesk-cli](https://github.com/Bytedesk/bytedesk-cli)
 - [desktop](https://github.com/Bytedesk/bytedesk-desktop)
 - [QT client](https://github.com/Bytedesk/bytedesk-qt)
 - [mobile](https://github.com/Bytedesk/bytedesk-mobile)
