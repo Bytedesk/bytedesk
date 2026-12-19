@@ -1,5 +1,40 @@
 <!-- Header START -->
-<header class="navbar-light navbar-sticky bg-body shadow-sm fixed-top">
+<#-- Normalize current language (needed before <header> for the lang class) -->
+<#assign currentLang = 'zh-cn'>
+<#if lang??>
+	<#assign _lc = lang?lower_case>
+	<#if _lc?index_of('zh-tw') == 0>
+		<#assign currentLang = 'zh-tw'>
+	<#elseif _lc?index_of('en') == 0>
+		<#assign currentLang = 'en'>
+	</#if>
+</#if>
+<#assign navLangClass = 'lang-' + currentLang>
+<header class="navbar-light navbar-sticky bg-body shadow-sm fixed-top ${navLangClass}">
+	<style>
+		/*
+		 * 导航栏排版修正：主题样式给 .navbar-nav .nav-link 设了 line-height:56px，
+		 * 英文/繁体文案较长时会在该行高内换行，把整个 ul 撑高并挤乱右侧按钮。
+		 * 这里强制导航项单行，并按语言收紧左右间距，保证一行放得下。
+		 */
+		header.navbar-sticky .navbar-nav .nav-link {
+			white-space: nowrap;
+		}
+		/* 繁体/英文文案更长，收紧导航项左右间距 */
+		header.navbar-sticky.lang-zh-tw .navbar,
+		header.navbar-sticky.lang-en .navbar {
+			--bs-navbar-nav-link-padding-x: 0.6rem;
+		}
+		/* 中屏（lg）下空间更紧，进一步收紧 */
+		@media (min-width: 992px) and (max-width: 1199.98px) {
+			header.navbar-sticky .navbar {
+				--bs-navbar-nav-link-padding-x: 0.5rem;
+			}
+			header.navbar-sticky .navbar-nav .nav-link {
+				font-size: 0.875rem;
+			}
+		}
+	</style>
 	<!-- Logo Nav START -->
 	<nav class="navbar navbar-expand-lg">
 		<div class="container">
@@ -9,17 +44,6 @@
 			<#assign langPrefix = "">
 			<#if lang?? && lang != "zh-CN">
 				<#assign langPrefix = "/" + lang>
-			</#if>
-
-			<#-- Normalize current language for shared usage -->
-			<#assign currentLang = 'zh-cn'>
-			<#if lang??>
-				<#assign _lc = lang?lower_case>
-				<#if _lc?index_of('zh-tw') == 0>
-					<#assign currentLang = 'zh-tw'>
-				<#elseif _lc?index_of('en') == 0>
-					<#assign currentLang = 'en'>
-				</#if>
 			</#if>
 
 			<#-- External doc/pricing URLs should follow current language -->

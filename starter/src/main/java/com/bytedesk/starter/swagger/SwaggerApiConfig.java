@@ -32,7 +32,7 @@ public class SwaggerApiConfig {
         return GroupedOpenApi.builder()
                 .group("all-apis")
                 .displayName("All APIs")
-                .pathsToMatch("/api/v1/**")
+                .pathsToMatch("/api/v1/**", "/api/v2/scan", "/api/v2/scan/**")
                 .build();
     }
     
@@ -80,7 +80,7 @@ public class SwaggerApiConfig {
         return GroupedOpenApi.builder()
                 .group("auth-apis")
                 .displayName("Authentication APIs")
-                .pathsToMatch("/auth/v1/**")
+                .pathsToMatch("/auth/v1/**", "/auth/v2/scan/**", "/api/v2/scan", "/api/v2/scan/**")
                 .build();
     }
 

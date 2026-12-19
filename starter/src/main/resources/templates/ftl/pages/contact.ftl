@@ -34,7 +34,7 @@ Download START -->
 				<div class="row">
 					<!-- Google play store button -->
 					<div class="col-6 col-sm-4 col-md-6 col-lg-4">
-						<a href="mailto:${i18n['section.contact.email']}">${i18n['section.contact.email']}</a>
+						<a href="mailto:${(i18n['section.contact.email'])!'270580156@qq.com'}">${(i18n['section.contact.email'])!'270580156@qq.com'}</a>
 					</div>
 					<!-- App store button -->
 					<div class="col-6 col-sm-4 col-md-6 col-lg-4">

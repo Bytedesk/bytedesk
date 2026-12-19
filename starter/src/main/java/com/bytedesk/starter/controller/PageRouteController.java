@@ -474,6 +474,24 @@ public class PageRouteController {
 	}
 
 	/**
+	 * datascreen
+	 * 数据大屏
+	 * http://127.0.0.1:9003/datascreen
+	 */
+	@GetMapping({
+			"/datascreen",
+			"/datascreen/",
+			"/datascreen/{path:[^\\.]*}",
+			"/datascreen/{path:[^\\.]*}/{path2:[^\\.]*}",
+			"/datascreen/{path:[^\\.]*}/{path2:[^\\.]*}/{path3:[^\\.]*}",
+			"/datascreen/{path:[^\\.]*}/{path2:[^\\.]*}/{path3:[^\\.]*}/{path4:[^\\.]*}"
+	})
+	public String datascreen(@PathVariable(required = false) String path,
+			@PathVariable(required = false) String path2) {
+		return "forward:/datascreen/index.html";
+	}
+
+	/**
 	 * demos
 	 * 演示页面
 	 * http://127.0.0.1:9003/demos

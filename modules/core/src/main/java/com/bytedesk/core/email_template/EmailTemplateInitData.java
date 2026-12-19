@@ -114,6 +114,25 @@ public class EmailTemplateInitData {
             </html>
             """;
 
+    /** 成员邀请 - 邀请用户加入组织（规划 docs/plans/2026-12-18-team-member-invitation-plan.md §3.4） */
+    public static final String MEMBER_INVITATION_UID = "MEMBER_INVITATION";
+    public static final String MEMBER_INVITATION_NAME = "成员邀请（默认）";
+    public static final String MEMBER_INVITATION_SUBJECT = "邀请你加入 #{orgName}";
+    public static final String MEMBER_INVITATION_CONTENT = """
+            <html>
+            <body style="font-family: Arial, sans-serif; padding: 20px; max-width: 600px;">
+                <h2 style="color: #333;">邀请你加入 #{orgName}</h2>
+                <p>尊敬的 #{nickname}，您好！</p>
+                <p><strong>#{inviterNickname}</strong> 邀请你加入组织 <strong>#{orgName}</strong>。点击下方按钮接受邀请并加入：</p>
+                <div style="margin: 24px 0;">
+                    <a href="#{inviteUrl}" style="display: inline-block; padding: 10px 18px; background: #1677ff; color: #fff; text-decoration: none; border-radius: 6px;">接受邀请</a>
+                </div>
+                <p style="font-size: 12px; color: #999; word-break: break-all;">如果按钮无法点击，请复制以下链接到浏览器打开：<br/>#{inviteUrl}</p>
+                <p style="margin-top: 20px; color: #999; font-size: 12px;">此邀请将于 #{expiresAt} 过期。如非本人操作，请忽略本邮件。此邮件由系统自动发送，请勿回复。</p>
+            </body>
+            </html>
+            """;
+
     /** 所有默认邮件模板定义 */
     public static final EmailTemplateDef[] DEFAULT_TEMPLATES = {
         new EmailTemplateDef(
@@ -163,6 +182,14 @@ public class EmailTemplateInitData {
             VERIFY_CODE_CONTENT,
             EmailTemplateTypeEnum.VERIFY_CODE.name(),
             "发送验证码（注册/登录/重置密码等）使用的默认邮件模板，占位符：#{code}"
+        ),
+        new EmailTemplateDef(
+            MEMBER_INVITATION_UID,
+            MEMBER_INVITATION_NAME,
+            MEMBER_INVITATION_SUBJECT,
+            MEMBER_INVITATION_CONTENT,
+            EmailTemplateTypeEnum.NOTIFICATION.name(),
+            "邀请用户加入组织的邮件模板，占位符：#{orgName} #{nickname} #{inviterNickname} #{inviteUrl} #{expiresAt}"
         )
     };
 

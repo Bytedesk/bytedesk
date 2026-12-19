@@ -15,7 +15,6 @@ package com.bytedesk.core.organization_apply;
 
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -33,14 +32,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import com.bytedesk.core.base.BaseRestServiceWithExport;
-import com.bytedesk.core.constant.BytedeskConsts;
 import com.bytedesk.core.constant.I18Consts;
 import com.bytedesk.core.exception.NotFoundException;
 import com.bytedesk.core.member.MemberEntity;
 import com.bytedesk.core.member.MemberRepository;
-import com.bytedesk.core.member.MemberRequest;
 import com.bytedesk.core.member.MemberRestService;
-import com.bytedesk.core.member.MemberStatusEnum;
 import com.bytedesk.core.rbac.auth.AuthService;
 import com.bytedesk.core.rbac.organization.OrganizationEntity;
 import com.bytedesk.core.rbac.organization.OrganizationRepository;
@@ -233,63 +229,8 @@ public class OrganizationApplyRestService extends BaseRestServiceWithExport<Orga
         UserEntity applicant = userRepository.findByUid(apply.getUserUid())
                 .orElseThrow(() -> new NotFoundException("User not found"));
 
-        // 1) 写入组织角色（默认 ROLE_USER）
-        //    若申请人已有当前组织，保留不变；若无当前组织（首次加入），则设为新组织
-        String originalCurrentOrgUid = null;
-        if (applicant.getCurrentOrganization() != null
-                && StringUtils.hasText(applicant.getCurrentOrganization().getUid())) {
-            originalCurrentOrgUid = applicant.getCurrentOrganization().getUid();
-        }
-        userService.updateUserRoles(applicant, new HashSet<>(Arrays.asList(BytedeskConsts.DEFAULT_ROLE_USER_UID)), org.getUid(), originalCurrentOrgUid != null);
-
-        // 2) 创建/激活 Member
-        Optional<MemberEntity> existedMember = memberRepository.findByUserAndOrgUidAndDeletedFalse(applicant, org.getUid());
-        if (existedMember.isPresent()) {
-            MemberEntity member = existedMember.get();
-            if (!MemberStatusEnum.ACTIVE.name().equalsIgnoreCase(member.getStatus())) {
-                member.setStatus(MemberStatusEnum.ACTIVE.name());
-                memberRepository.save(member);
-            }
-        } else {
-            // MemberRestService.create 需要 email 或 mobile；若都没有则直接落库
-            if (StringUtils.hasText(applicant.getMobile()) || StringUtils.hasText(applicant.getEmail())) {
-                Set<String> roleUids = new HashSet<>(Arrays.asList(BytedeskConsts.DEFAULT_ROLE_USER_UID));
-                MemberRequest memberRequest = MemberRequest.builder()
-                        .nickname(StringUtils.hasText(applicant.getNickname()) ? applicant.getNickname() : applicant.getUsername())
-                        .email(applicant.getEmail())
-                    .country(applicant.getCountry())
-                        .mobile(applicant.getMobile())
-                        .status(MemberStatusEnum.ACTIVE.name())
-                        .roleUids(roleUids)
-                        .orgUid(org.getUid())
-                        .build();
-                memberRestService.create(memberRequest);
-            } else {
-                MemberEntity member = MemberEntity.builder()
-                        .uid(uidUtils.getUid())
-                        .nickname(StringUtils.hasText(applicant.getNickname()) ? applicant.getNickname() : applicant.getUsername())
-                        .email(applicant.getEmail())
-                    .country(applicant.getCountry())
-                        .mobile(applicant.getMobile())
-                        .status(MemberStatusEnum.ACTIVE.name())
-                        .orgUid(org.getUid())
-                        .user(applicant)
-                        .build();
-                memberRepository.save(member);
-            }
-        }
-
-        // 若申请人已有当前组织且与新组织不同，确保审批后不切换当前组织
-        if (originalCurrentOrgUid != null && StringUtils.hasText(originalCurrentOrgUid)
-                && !originalCurrentOrgUid.equals(org.getUid())) {
-            UserEntity refreshedApplicant = userRepository.findByUid(applicant.getUid())
-                    .orElseThrow(() -> new NotFoundException("User not found"));
-            if (refreshedApplicant.getCurrentOrganization() == null
-                    || !originalCurrentOrgUid.equals(refreshedApplicant.getCurrentOrganization().getUid())) {
-                userService.ensureCurrentOrganization(refreshedApplicant, originalCurrentOrgUid);
-                userRepository.save(refreshedApplicant);
-            }
-        }
+        // 写 ROLE_USER + 创建/激活 Member + 保留原 currentOrganization（与邀请接受共用同一实现）
+        memberRestService.activateMemberForUser(applicant, org);
 
         return convertToResponse(saved);
     }

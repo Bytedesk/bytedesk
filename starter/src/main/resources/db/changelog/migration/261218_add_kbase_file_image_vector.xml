@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- 知识库独立图片的向量索引任务（规划 docs/plans/2026-12-16-kbase-multimodal-embedding-plan.md §5.1）：
+         一张图片在每个向量空间下最多一条任务，(upload_uid, kb_uid, space_tag) 由唯一约束保证并发去重；
+         不建跨表外键，与 bytedesk_kbase_llm_file 的宽松关联一致。 -->
+    <changeSet id="261218-1-kbase-file-image-vector" author="bytedesk">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <not><tableExists tableName="bytedesk_kbase_file_image_vector"/></not>
+        </preConditions>
+        <createTable tableName="bytedesk_kbase_file_image_vector">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="uuid" type="varchar(64)">
+                <constraints nullable="false" unique="true" uniqueConstraintName="uk_kbase_file_image_vector_uuid"/>
+            </column>
+            <column name="version" type="integer" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="timestamp"/>
+            <column name="updated_at" type="timestamp"/>
+            <column name="is_deleted" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="org_uid" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="user_uid" type="varchar(64)"/>
+            <column name="level_type" type="varchar(32)"/>
+            <column name="platform_type" type="varchar(32)"/>
+            <column name="upload_uid" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="kb_uid" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="file_uid" type="varchar(64)"/>
+            <column name="space_tag" type="varchar(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="content_version" type="varchar(128)"/>
+            <column name="mime_type" type="varchar(64)"/>
+            <column name="doc_id" type="varchar(128)"/>
+            <column name="status" type="varchar(32)" defaultValue="NEW">
+                <constraints nullable="false"/>
+            </column>
+            <column name="error_message" type="clob"/>
+            <column name="dimensions" type="integer"/>
+            <column name="retry_count" type="integer"/>
+            <column name="last_processed_at" type="timestamp"/>
+            <column name="created_at_task" type="timestamp"/>
+        </createTable>
+        <addUniqueConstraint tableName="bytedesk_kbase_file_image_vector"
+                columnNames="upload_uid, kb_uid, space_tag"
+                constraintName="uk_kbase_file_image_vector_space"/>
+        <createIndex tableName="bytedesk_kbase_file_image_vector" indexName="idx_kbase_file_image_vector_status">
+            <column name="status"/>
+            <column name="is_deleted"/>
+        </createIndex>
+        <createIndex tableName="bytedesk_kbase_file_image_vector" indexName="idx_kbase_file_image_vector_kb">
+            <column name="kb_uid"/>
+            <column name="is_deleted"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="bytedesk_kbase_file_image_vector"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

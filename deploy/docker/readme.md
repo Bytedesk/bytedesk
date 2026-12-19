@@ -57,6 +57,7 @@ cp .env.example .env
 # WebRTC audio/video (webrtc = coturn + janus)
 ./start.sh webrtc all
 ./start.sh livekit all    # optional LiveKit server; configure .env first
+./start.sh asterisk all   # optional Asterisk SIP PBX; opt-in, works with defaults
 ./start.sh call webrtc middleware obs minio mrcp searxng   # free combination
 ./stop.sh call webrtc middleware obs minio mrcp searxng down
 
@@ -84,6 +85,7 @@ docker pull registry.cn-hangzhou.aliyuncs.com/bytedesk/bytedesk:latest
 | Core middleware | `redis` `elasticsearch`(es) | always included |
 | Call center | `freeswitch` `mrcp`, combo `call` | call supports mysql/postgresql only |
 | WebRTC | `coturn` `janus`, combo `webrtc`; `livekit` | LiveKit is independent and opt-in; see [LiveKit deployment](./readme/readme.livekit.md) |
+| SIP PBX | `asterisk` | Optional Asterisk PBX (`andrius/asterisk`), independent of FreeSWITCH and opt-in (not part of `all`/`call`); see [Asterisk deployment](./readme/readme.asterisk.md) |
 | Search/storage | `searxng`(search) `minio` `rustfs` `neo4j` | rustfs = S3-compatible storage, Apache 2.0 MinIO successor; enterprise feature |
 | Mail server | `james` | Apache James private mail server for internal employee email (collaboration); lightweight mails (notifications/codes) still best via third-party SMTP, see [James docs](./readme/readme.james.md) |
 | File preview | `gotenberg` | Office→PDF conversion sidecar, enterprise feature; enable via `BYTEDESK_PREVIEW_CONVERT_ENABLED=true` + `BYTEDESK_PREVIEW_CONVERT_MODE=remote` |
@@ -125,6 +127,7 @@ All compose files and their per-component configs (`searxng/`, `grafana/`, `logs
 | compose/compose-coturn.yaml | coturn:4.6.3 | 13478 | [WebRTC](./readme/readme.webrtc.md) |
 | compose/compose-janus.yaml | bytedesk/janus | 18089/18188 | [WebRTC](./readme/readme.webrtc.md) |
 | compose/compose-livekit.yaml | livekit/livekit-server:v1.14.0 | 17880/TCP, 17881/TCP, 17882/UDP | [LiveKit](./readme/readme.livekit.md) |
+| compose/compose-asterisk.yaml | andrius/asterisk:stable | 25060/UDP+TCP, 25061/TCP, 127.0.0.1:25038/TCP, 25000-25099/UDP | [Asterisk](./readme/readme.asterisk.md) |
 | compose/compose-searxng.yaml | searxng | 18888 | [SearXNG](./readme/readme.searxng.md) |
 | compose/compose-neo4j.yaml | neo4j:5.26.30 | 17474/17687 | [Neo4j](./readme/readme.neo4j.md) |
 | compose/compose-logstash.yaml | logstash:9.4.2 | 19600 | [Logstash](./readme/readme.logstash.md) |
@@ -163,4 +166,4 @@ Note: relative paths inside the compose files (`./searxng`, `../../freeswitch`, 
 
 ## More
 
-Detailed docs live in [readme/](./readme/): [quickstart](./readme/readme.quickstart.md) · [database](./readme/readme.database.md) · [message queue](./readme/readme.mq.md) · [call center](./readme/readme.call.md) · [FreeSWITCH](./readme/readme.freeswitch.md) · [WebRTC](./readme/readme.webrtc.md) · [SearXNG](./readme/readme.searxng.md) · [Neo4j](./readme/readme.neo4j.md) · [Logstash](./readme/readme.logstash.md) · [Kibana](./readme/readme.kibana.md) · [MinIO](./readme/readme.minio.md) · [James mail server](./readme/readme.james.md) · [observability](./readme/readme.observability.md) · [Langfuse AI tracing](./readme/readme.langfuse.md) · [watchdog](./readme/readme.watchdog.md) · [env vars](./readme/readme.env.md) · [migration guide](./readme/readme.migration.md)
+Detailed docs live in [readme/](./readme/): [quickstart](./readme/readme.quickstart.md) · [database](./readme/readme.database.md) · [message queue](./readme/readme.mq.md) · [call center](./readme/readme.call.md) · [FreeSWITCH](./readme/readme.freeswitch.md) · [Asterisk](./readme/readme.asterisk.md) · [WebRTC](./readme/readme.webrtc.md) · [SearXNG](./readme/readme.searxng.md) · [Neo4j](./readme/readme.neo4j.md) · [Logstash](./readme/readme.logstash.md) · [Kibana](./readme/readme.kibana.md) · [MinIO](./readme/readme.minio.md) · [James mail server](./readme/readme.james.md) · [observability](./readme/readme.observability.md) · [Langfuse AI tracing](./readme/readme.langfuse.md) · [watchdog](./readme/readme.watchdog.md) · [env vars](./readme/readme.env.md) · [migration guide](./readme/readme.migration.md)

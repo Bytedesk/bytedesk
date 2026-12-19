@@ -1877,6 +1877,13 @@ var B = class {
 			chatPath: this.normalizePath(e?.callPath || this.config.callPath, "/call")
 		});
 	}
+	showRealtime(e) {
+		return this.showChat({
+			forceRefresh: !0,
+			...e,
+			chatPath: this.normalizePath(e?.realtimePath || this.config.realtimePath, "/webrtc/tts-realtime")
+		});
+	}
 	showTicket(e) {
 		return this.showChat({
 			...e,

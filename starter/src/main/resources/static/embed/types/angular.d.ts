@@ -70,6 +70,7 @@ declare interface BytedeskConfig {
     threadPath?: string;
     webrtcPath?: string;
     callPath?: string;
+    realtimePath?: string;
     ticketPath?: string;
     placement?: 'bottom-left' | 'bottom-right';
     marginBottom?: number;

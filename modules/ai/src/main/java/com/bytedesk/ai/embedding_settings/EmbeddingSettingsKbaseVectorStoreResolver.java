@@ -163,6 +163,39 @@ public class EmbeddingSettingsKbaseVectorStoreResolver implements KbaseVectorSto
                 .filter(settings -> Boolean.TRUE.equals(settings.getEnabled()));
     }
 
+    /**
+     * 按<b>已验证</b>的多模态配置构建指向其索引的 store，供图片向量写入/检索使用。
+     *
+     * <p>与 {@link #buildVectorStore} 不同，本方法要求调用方先通过 {@code MultimodalEmbeddingModelFactory}
+     * 得到模型实例（已做契约校验），再复用它构建 store：store 的 {@link EmbeddingModel} 仅用于 schema 初始化
+     * 与 {@code add()} 路径，图片向量经 {@code upsert(EmbeddedDocument)} 写入时不会再次调用上游。
+     * 配置必须为 MULTIMODAL，否则拒绝；索引名/维度沿用配置自身，保证同一向量空间落在同一索引。</p>
+     */
+    public VectorStore buildMultimodalVectorStore(EmbeddingSettingsEntity settings,
+            com.bytedesk.ai.embedding.MultimodalEmbeddingModel model) {
+        if (EmbeddingModeEnum.fromSettings(settings.getEmbeddingMode(), settings.getProvider(), settings.getType())
+                != EmbeddingModeEnum.MULTIMODAL) {
+            throw new IllegalArgumentException("MULTIMODAL embedding settings are required");
+        }
+        if (!model.vectorSpaceId().provider().equalsIgnoreCase(resolveProvider(settings))
+                || !model.vectorSpaceId().model().equals(StringUtils.hasText(settings.getModel())
+                        ? settings.getModel().trim() : resolveModel(settings, null))) {
+            throw new IllegalArgumentException("Embedding model does not match the embedding settings");
+        }
+        ElasticsearchVectorStoreOptions options = new ElasticsearchVectorStoreOptions();
+        options.setIndexName(resolveIndexName(settings));
+        options.setDimensions(resolveVectorDimensions(settings));
+        return ElasticsearchVectorStore.builder(getRestClient(), model)
+                .options(options)
+                .initializeSchema(true)
+                .build();
+    }
+
+    /** 配置声明的索引维度；写入前用于与模型实际维度比对。 */
+    public int resolveVectorDimensionsOrModel(EmbeddingSettingsEntity settings) {
+        return resolveVectorDimensions(settings);
+    }
+
     private VectorStore buildVectorStore(EmbeddingSettingsEntity settings) {
         EmbeddingModel embeddingModel = buildEmbeddingModel(settings);
         ElasticsearchVectorStoreOptions options = new ElasticsearchVectorStoreOptions();
@@ -175,6 +208,11 @@ public class EmbeddingSettingsKbaseVectorStoreResolver implements KbaseVectorSto
     }
 
     EmbeddingModel buildEmbeddingModel(EmbeddingSettingsEntity settings) {
+        if (EmbeddingModeEnum.fromSettings(settings.getEmbeddingMode(), settings.getProvider(), settings.getType())
+                == EmbeddingModeEnum.MULTIMODAL) {
+            throw new IllegalStateException(
+                    "Multimodal embedding settings cannot serve searches until a validated multimodal index is activated");
+        }
         String provider = resolveProvider(settings);
         if (LlmProviderConstants.DASHSCOPE.equals(provider)) {
             return buildDashscopeEmbeddingModel(settings);

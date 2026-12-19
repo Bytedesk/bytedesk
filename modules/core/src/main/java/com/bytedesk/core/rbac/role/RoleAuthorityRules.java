@@ -226,6 +226,12 @@ public final class RoleAuthorityRules {
     public static final String JOBTITLE_UPDATE = "JOBTITLE_UPDATE";
     public static final String JOBTITLE_DELETE = "JOBTITLE_DELETE";
 
+    // member invitation (modules/core) 成员邀请：ROLE_USER 默认集不包含，ROLE_ADMIN/SUPER 通过全集获得
+    public static final String MEMBER_INVITATION_READ = "MEMBER_INVITATION_READ";
+    public static final String MEMBER_INVITATION_CREATE = "MEMBER_INVITATION_CREATE";
+    public static final String MEMBER_INVITATION_UPDATE = "MEMBER_INVITATION_UPDATE";
+    public static final String MEMBER_INVITATION_DELETE = "MEMBER_INVITATION_DELETE";
+
     // message (modules/core) 普通成员可更新/已读消息
     public static final String MESSAGE_UPDATE = "MESSAGE_UPDATE";
     public static final String MESSAGE_UNREAD_READ = "MESSAGE_UNREAD_READ";
@@ -313,6 +319,38 @@ public final class RoleAuthorityRules {
 
     // customer (modules/crm) 只读
     public static final String CUSTOMER_READ = "CUSTOMER_READ";
+
+    // call customer / call customer list (enterprise/call) 联系人/客户名单
+    // Keep as literals to avoid core -> enterprise/call module dependency.
+    public static final String CALL_CUSTOMER_LIST_READ = "CALL_CUSTOMER_LIST_READ";
+    public static final String CALL_CUSTOMER_LIST_CREATE = "CALL_CUSTOMER_LIST_CREATE";
+    public static final String CALL_CUSTOMER_LIST_UPDATE = "CALL_CUSTOMER_LIST_UPDATE";
+    public static final String CALL_CUSTOMER_LIST_DELETE = "CALL_CUSTOMER_LIST_DELETE";
+    public static final String CALL_CUSTOMER_READ = "CALL_CUSTOMER_READ";
+    public static final String CALL_CUSTOMER_CREATE = "CALL_CUSTOMER_CREATE";
+    public static final String CALL_CUSTOMER_UPDATE = "CALL_CUSTOMER_UPDATE";
+    public static final String CALL_CUSTOMER_DELETE = "CALL_CUSTOMER_DELETE";
+
+    // cdr (enterprise/call) 话单：call 前端通话记录列表/详情（/api/v1/cdr/query/org）
+    // 与转写（POST /api/v1/cdr/transcribe）依赖
+    // Keep as literals to avoid core -> enterprise/call module dependency.
+    public static final String CDR_READ = "CDR_READ";
+    public static final String CDR_CREATE = "CDR_CREATE";
+    public static final String CDR_UPDATE = "CDR_UPDATE";
+    public static final String CDR_DELETE = "CDR_DELETE";
+
+    // call settings (modules/call) 坐席分机配置：签入/签出（POST /api/v1/call/settings/update/signed-in）
+    // 与 /query/agent 读取依赖。仅 READ/UPDATE，CREATE/DELETE/EXPORT 属管理端配置。
+    public static final String CALL_SETTINGS_READ = "CALL_SETTINGS_READ";
+    public static final String CALL_SETTINGS_UPDATE = "CALL_SETTINGS_UPDATE";
+
+    // acd agent state (enterprise/call) 坐席状态：SoftphoneToolbar 查询状态/结束话后处理
+    // （/api/v1/acd/agent_state/query/org、/wrapup/finish）依赖。仅 READ/UPDATE。
+    public static final String ACD_AGENT_STATE_READ = "ACD_AGENT_STATE_READ";
+    public static final String ACD_AGENT_STATE_UPDATE = "ACD_AGENT_STATE_UPDATE";
+
+    // call popup (enterprise/call) 来电弹屏：/api/v1/call_popup/query/current/enabled 依赖。仅 READ。
+    public static final String CALL_POPUP_READ = "CALL_POPUP_READ";
 
 
     // visitor (modules/service)
@@ -559,7 +597,35 @@ public final class RoleAuthorityRules {
             ORGANIZATION_APPLY_UPDATE,
 
             // customer 只读
-            CUSTOMER_READ
+            CUSTOMER_READ,
+
+            // call 联系人/客户名单：call 前端「联系人」菜单（/api/v1/call/customer_list/query/org、
+            // /api/v1/call/customer/query/org）依赖，普通成员点击即呼需可读写
+            CALL_CUSTOMER_LIST_READ,
+            CALL_CUSTOMER_LIST_CREATE,
+            CALL_CUSTOMER_LIST_UPDATE,
+            CALL_CUSTOMER_LIST_DELETE,
+            CALL_CUSTOMER_READ,
+            CALL_CUSTOMER_CREATE,
+            CALL_CUSTOMER_UPDATE,
+            CALL_CUSTOMER_DELETE,
+
+            // cdr 话单：call 前端「通话记录」列表与转写按钮依赖，普通成员可查看/管理自己的话单
+            CDR_READ,
+            CDR_CREATE,
+            CDR_UPDATE,
+            CDR_DELETE,
+
+            // call settings 签入/签出：call 前端 SIP 工具栏 signIn/signOut 依赖，普通成员可操作自己的分机
+            CALL_SETTINGS_READ,
+            CALL_SETTINGS_UPDATE,
+
+            // acd 坐席状态：SIP 工具栏查询状态/结束话后处理依赖
+            ACD_AGENT_STATE_READ,
+            ACD_AGENT_STATE_UPDATE,
+
+            // call popup 来电弹屏：普通成员接听来电时弹出客户信息依赖
+            CALL_POPUP_READ
     );
 
     /**

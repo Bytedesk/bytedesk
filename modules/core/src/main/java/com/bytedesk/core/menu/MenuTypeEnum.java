@@ -16,6 +16,8 @@ package com.bytedesk.core.menu;
 public enum MenuTypeEnum {
     ADMIN,
     DESKTOP,
+    CALL_ADMIN,
+    CALL,
     WORKFLOW,
     NOTEBASE,
     KANBAN

@@ -77,6 +77,18 @@ class UploadSecurityConfigTest {
     }
 
     @Test
+    void ftypDetectionRequiresAnHeicBrand() throws Exception {
+        assertThat(BdUploadUtils.detectSignatureMimeType(new java.io.ByteArrayInputStream(ftyp("heic"))))
+            .isEqualTo("image/heic");
+        assertThat(BdUploadUtils.detectSignatureMimeType(new java.io.ByteArrayInputStream(ftyp("isom"))))
+            .isNull();
+
+        byte[] malformed = ftyp("heic");
+        malformed[3] = 12;
+        assertThat(BdUploadUtils.detectSignatureMimeType(new java.io.ByteArrayInputStream(malformed))).isNull();
+    }
+
+    @Test
     void signatureConsistencyRejectsHtmlDisguisedAsImage() {
         assertThat(BdUploadUtils.isSignatureConsistent("jpg", "image/png")).isFalse();
         assertThat(BdUploadUtils.isSignatureConsistent("jpg", "image/jpeg")).isTrue();
@@ -86,5 +98,13 @@ class UploadSecurityConfigTest {
         assertThat(BdUploadUtils.isSignatureConsistent("txt", null)).isTrue();
         // 检测为 HTML 但声明 jpg：HTML 无稳定签名返回 null，因此此处验证"非图片签名 -> 不一致"
         assertThat(BdUploadUtils.isSignatureConsistent("jpg", "application/zip")).isFalse();
+    }
+
+    private static byte[] ftyp(String brand) {
+        byte[] header = new byte[24];
+        header[3] = 24;
+        System.arraycopy("ftyp".getBytes(), 0, header, 4, 4);
+        System.arraycopy(brand.getBytes(), 0, header, 8, 4);
+        return header;
     }
 }

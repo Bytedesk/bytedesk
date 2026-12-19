@@ -163,7 +163,7 @@ public class EmailSendService {
      * 获取平台邮件配置快照（用途感知，P1）：purpose 非空时优先读取用途绑定快照，
      * 未绑定/未启用/配置不完整返回 null（回退平台默认配置）
      */
-    PlatformEmailConfig getPlatformEmailConfig(String purpose) {
+    public PlatformEmailConfig getPlatformEmailConfig(String purpose) {
         if (platformEmailConfigProviderProvider == null) {
             return null;
         }
@@ -375,6 +375,45 @@ public class EmailSendService {
      */
     public boolean sendJavaMail(String email, String subject, String content) {
         return sendJavaMailWithResult(email, subject, content).isSuccess();
+    }
+
+    /**
+     * 通用 HTML 邮件发送（非验证码语义）：按业务用途解析平台邮件配置，未绑定/不完整时回退 properties。
+     * 不依赖 HttpServletRequest，供邀请/通知等异步链路使用。
+     *
+     * @param purpose 业务用途（AuthTypeEnum 名称，如 EMAIL_REGISTER），为空走平台默认配置
+     */
+    public EmailSendResult sendHtmlEmail(String email, String purpose, String subject, String htmlContent) {
+        Assert.hasText(email, "邮箱地址不能为空");
+        Assert.hasText(subject, "邮件主题不能为空");
+        Assert.hasText(htmlContent, "邮件内容不能为空");
+        if (Utils.isTestEmail(email)) {
+            return EmailSendResult.success();
+        }
+        try {
+            PlatformEmailConfig platformConfig = getPlatformEmailConfig(purpose);
+            if (platformConfig != null) {
+                String displayName = StringUtils.hasText(platformConfig.displayName())
+                        ? platformConfig.displayName()
+                        : "weiyuai";
+                return sendMailWithResult(createPlatformMailSender(platformConfig), platformConfig.emailAddress(),
+                        displayName, email, subject, htmlContent);
+            }
+            if (!hasStaticMailSender()) {
+                return EmailSendResult.failure(EmailSendResult.SendCodeErrorType.SEND_FAILED,
+                        I18Consts.I18N_EMAIL_SERVICE_CONFIG_ERROR);
+            }
+            return sendJavaMailWithResult(email, subject, htmlContent);
+        } catch (Exception e) {
+            log.error("发送邮件失败", e);
+            return EmailSendResult.failure(EmailSendResult.SendCodeErrorType.SEND_FAILED,
+                    resolveEmailExceptionMessage(e));
+        }
+    }
+
+    /** spring.mail.* 静态发件人是否已配置 */
+    public boolean hasStaticMailSender() {
+        return StringUtils.hasText(from) && javaMailSender != null;
     }
 
     EmailSendResult sendJavaMailWithResult(String email, String subject, String content) {

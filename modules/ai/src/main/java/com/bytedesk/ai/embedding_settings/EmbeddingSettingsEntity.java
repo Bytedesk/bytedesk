@@ -64,6 +64,10 @@ public class EmbeddingSettingsEntity extends BaseEntity {
     @Column(name = "model_name")
     private String model = LlmDefaults.DEFAULT_EMBEDDING_MODEL;
 
+    @Builder.Default
+    @Column(name = "embedding_mode", nullable = false)
+    private String embeddingMode = EmbeddingModeEnum.TEXT.name();
+
     private String baseUrl;
 
     @Column(columnDefinition = TypeConsts.COLUMN_TYPE_TEXT)

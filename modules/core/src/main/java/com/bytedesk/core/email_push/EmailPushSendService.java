@@ -36,6 +36,14 @@ public class EmailPushSendService {
      * 使用指定邮件供应商发送 HTML 邮件，并记录发送历史到 EmailPushEntity。
      */
     public EmailSendResult sendEmail(EmailProviderEntity emailConfig, String to, String subject, String htmlContent, String orgUid) {
+        return sendEmail(emailConfig, to, subject, htmlContent, orgUid, EmailPushTypeEnum.TICKET_NOTIFICATION);
+    }
+
+    /**
+     * 发送 HTML 邮件并落指定类型的 EmailPush 历史（如成员邀请 MEMBER_INVITATION）。
+     */
+    public EmailSendResult sendEmail(EmailProviderEntity emailConfig, String to, String subject, String htmlContent,
+            String orgUid, EmailPushTypeEnum pushType) {
         try {
             JavaMailSenderImpl mailSender = createMailSender(emailConfig);
             MimeMessage message = mailSender.createMimeMessage();
@@ -47,13 +55,21 @@ public class EmailPushSendService {
             mailSender.send(message);
             log.info("email sent: to={}, subject={}", to, subject);
 
-            saveEmailPushRecord(to, subject, htmlContent, true, null, orgUid);
+            saveEmailPushRecord(to, subject, htmlContent, true, null, orgUid, pushType);
             return EmailSendResult.success();
         } catch (Exception e) {
             log.warn("email send failed: to={}, subject={}, error={}", to, subject, e.getMessage());
-            saveEmailPushRecord(to, subject, htmlContent, false, e.getMessage(), orgUid);
-            return EmailSendResult.failure(e.getMessage());
+            saveEmailPushRecord(to, subject, htmlContent, false, e.getMessage(), orgUid, pushType);
+            return EmailSendResult.failure(e.getMessage(), e);
         }
+    }
+
+    /**
+     * 发送成员邀请邮件（主题 + HTML 由调用方渲染，链接基址已校验）。
+     */
+    public EmailSendResult sendMemberInvitationEmail(EmailProviderEntity emailConfig, String to, String subject,
+            String htmlContent, String orgUid) {
+        return sendEmail(emailConfig, to, subject, htmlContent, orgUid, EmailPushTypeEnum.MEMBER_INVITATION);
     }
 
     /**
@@ -282,11 +298,11 @@ public class EmailPushSendService {
     }
 
     private void saveEmailPushRecord(String recipientEmail, String subject, String htmlContent,
-            boolean success, String errorMessage, String orgUid) {
+            boolean success, String errorMessage, String orgUid, EmailPushTypeEnum pushType) {
         try {
             EmailPushEntity record = EmailPushEntity.builder()
                     .uid(UidUtils.getInstance().getUid())
-                    .type(EmailPushTypeEnum.TICKET_NOTIFICATION.name())
+                    .type((pushType != null ? pushType : EmailPushTypeEnum.TICKET_NOTIFICATION).name())
                     .sender("SYSTEM")
                     .content(subject != null ? subject : "")
                     .receiver(recipientEmail)

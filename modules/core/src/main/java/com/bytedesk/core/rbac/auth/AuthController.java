@@ -26,6 +26,7 @@ import com.bytedesk.core.constant.I18Consts;
 import com.bytedesk.core.exception.OrgMaxMembersExceededException;
 import com.bytedesk.core.exception.MemberForceLogoutException;
 import com.bytedesk.core.kaptcha.KaptchaRedisService;
+import com.bytedesk.core.member.invitation.MemberInvitationRestService;
 import com.bytedesk.core.push.PushService;
 import com.bytedesk.core.push.PushCodeVerificationException;
 import com.bytedesk.core.push.service.PushSendResult;
@@ -76,6 +77,8 @@ public class AuthController {
 
     private final LoginLogService loginLogService;
 
+    private final MemberInvitationRestService memberInvitationRestService;
+
     @ActionAnnotation(title = I18Consts.I18N_AUTH, action = I18Consts.I18N_ACTION_REGISTER, description = "Register new user", type = ActionTypeEnum.REGISTER)
     @Operation(summary = "Register", description = "Register a new user account")
     @PostMapping(value = "/register")
@@ -86,6 +89,12 @@ public class AuthController {
             return ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_CAPTCHA_ERROR, -1, false));
         }
 
+        // 成员 EMAIL 邀请专用注册分支：校验邮箱验证码 + 邀请 token，注册后邮箱视为已验证。
+        // 不依赖 autoRegisterOnLogin；后端强制目标邮箱与邀请邮箱一致，不信任前端锁定值。
+        if (StringUtils.hasText(userRequest.getInviteToken())) {
+            return registerWithInvitation(userRequest, request);
+        }
+
         // validate sms code
         if (!pushService.validateCode(userRequest.getMobile(), userRequest.getCountry(), userRequest.getCode(), request)) {
             return ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_CAPTCHA_VALIDATE_FAILED, -1, false));
@@ -93,6 +102,37 @@ public class AuthController {
 
         UserResponse userResponse = userService.register(userRequest);
 
+        return ResponseEntity.ok(JsonResult.success("register success", userResponse));
+    }
+
+    /**
+     * EMAIL 邀请注册：仅接受有效 EMAIL 邀请 + 与邀请一致的邮箱 + 该邮箱的验证码。
+     */
+    private ResponseEntity<?> registerWithInvitation(UserRequest userRequest, HttpServletRequest request) {
+        String email = userRequest.getEmail() != null ? userRequest.getEmail().trim() : null;
+        if (!StringUtils.hasText(email)) {
+            return ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_EMAIL_OR_MOBILE_REQUIRED, -1, false));
+        }
+        // 1. 邀请有效且目标邮箱一致（无效/过期/不匹配抛 MemberInvitationException，由全局处理器透出 code）
+        memberInvitationRestService.validateInvitationForRegister(userRequest.getInviteToken(), email);
+
+        // 2. 邮箱验证码
+        if (!pushService.validateCode(email, userRequest.getCode(), request)) {
+            return ResponseEntity.ok().body(JsonResult.error(I18Consts.I18N_AUTH_CAPTCHA_VALIDATE_FAILED, -1, false));
+        }
+
+        // 3. 注册：邮箱为 username/num，邮箱已验证；手机号字段不参与
+        userRequest.setEmail(email);
+        userRequest.setUsername(email);
+        userRequest.setNum(email);
+        userRequest.setMobile(null);
+        userRequest.setEmailVerified(true);
+        userRequest.setMobileVerified(false);
+        userRequest.setRegisterSource(UserEntity.RegisterSource.EMAIL.name());
+        if (!StringUtils.hasText(userRequest.getPlatform())) {
+            userRequest.setPlatform(com.bytedesk.core.enums.PlatformEnum.BYTEDESK.name());
+        }
+        UserResponse userResponse = userService.register(userRequest);
         return ResponseEntity.ok(JsonResult.success("register success", userResponse));
     }
 

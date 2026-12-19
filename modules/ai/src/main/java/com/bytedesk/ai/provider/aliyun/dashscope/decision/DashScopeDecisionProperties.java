@@ -24,7 +24,7 @@ import lombok.Data;
  *
  * <p>由 {@link DashScopeDecisionConfig} 通过 {@code @EnableConfigurationProperties} 注册绑定；
  * apiKey 与 baseUrl 缺省继承 {@code spring.ai.dashscope.api-key} / {@code spring.ai.dashscope.base-url}
- * （见 starter 的 ai-dashscope.properties），此处只允许按需覆盖。</p>
+ * （见 starter 的 ai-aliyun-dashscope.properties），此处只允许按需覆盖。</p>
  *
  * https://docs.bailian.console.aliyun.com/zh/model-studio/decision-model-api
  */

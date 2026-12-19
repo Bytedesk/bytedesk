@@ -1,0 +1,59 @@
+# Asterisk SIP PBX（可选组件，关键字：asterisk；默认不启动，需显式选择）
+# 启动方式：./start.sh asterisk ... 或 docker compose --env-file .env -f compose/compose-asterisk.yaml up -d（在 deploy/docker 目录执行）
+# 镜像来源：
+#   https://hub.docker.com/r/andrius/asterisk
+#   https://github.com/andrius/asterisk
+# 说明：
+# - 镜像自带 /etc/asterisk 默认配置（make samples）与 HEALTHCHECK（/usr/local/bin/healthcheck.sh），
+#   这里只覆盖少量配置文件（pjsip/rtp/manager），其余沿用镜像默认值；
+#   请勿把空目录整体挂载到 /etc/asterisk，否则会遮蔽默认配置导致启动失败。
+# - 入口 /usr/local/bin/entrypoint.sh 以 root 启动，按 PUID/PGID 调整 asterisk 用户并 chown 挂载目录，
+#   随后由 Asterisk 自身通过 -U asterisk -p 降权运行；宿主机目录无需手动 chown。
+# - bridge 网络下 Docker 会做 NAT，SIP 对端看到的是容器 IP；跨主机/公网 SIP 场景请在 pjsip.conf 中配置
+#   external_signaling_address / external_media_address（宿主机可达 IP），并保证 RTP 端口范围与 rtp.conf 一致；
+#   生产高并发建议改用 host 网络（仅 Linux；compose 中 network_mode: host 与 networks 互斥，
+#   可参考 readme/readme.asterisk.md 的 docker run --network host 示例）。
+# - 与微语 FreeSWITCH（call 关键字）相互独立，可同时启用；SIP 端口默认使用 25060/25061 避让 FreeSWITCH 的 15060。
+services:
+  bytedesk-asterisk:
+    image: ${ASTERISK_IMAGE:-andrius/asterisk:stable}
+    container_name: asterisk-bytedesk
+    restart: always
+    ports:
+      # SIP 信令（UDP/TCP）与 TLS；host 网络模式下该映射被忽略
+      - "${ASTERISK_SIP_HOST_PORT:-25060}:5060/udp"
+      - "${ASTERISK_SIP_HOST_PORT:-25060}:5060/tcp"
+      - "${ASTERISK_SIP_TLS_HOST_PORT:-25061}:5061/tcp"
+      # AMI 管理接口（manager.conf 中 enabled=yes 时才会监听）；默认仅绑定宿主机回环地址，请勿直接暴露公网
+      - "${ASTERISK_AMI_BIND_ADDRESS:-127.0.0.1}:${ASTERISK_AMI_HOST_PORT:-25038}:5038/tcp"
+      # RTP 媒体端口范围，须与 deploy/asterisk/conf/rtp.conf 的 rtpstart/rtpend 一致
+      - "${ASTERISK_RTP_HOST_PORT_RANGE:-25000-25099}:${ASTERISK_RTP_PORT_RANGE:-10000-10099}/udp"
+    environment:
+      TZ: ${ASTERISK_TZ:-Asia/Shanghai}
+      # 宿主机挂载目录的属主（默认 1000:1000，与镜像内 asterisk 用户一致；按 id -u / id -g 设置）
+      PUID: ${ASTERISK_PUID:-1000}
+      PGID: ${ASTERISK_PGID:-1000}
+      # 日志着色：-n 关闭颜色（便于 docker logs 采集）
+      ASTERISK_TERMINAL_OPTS: ${ASTERISK_TERMINAL_OPTS:--n}
+    volumes:
+      # 仅覆盖必要配置文件，保留镜像内其余默认配置
+      - ${ASTERISK_CONF_DIR:-../../asterisk/conf}/pjsip.conf:/etc/asterisk/pjsip.conf:ro
+      - ${ASTERISK_CONF_DIR:-../../asterisk/conf}/rtp.conf:/etc/asterisk/rtp.conf:ro
+      - ${ASTERISK_CONF_DIR:-../../asterisk/conf}/extensions.conf:/etc/asterisk/extensions.conf:ro
+      - ${ASTERISK_CONF_DIR:-../../asterisk/conf}/manager.conf:/etc/asterisk/manager.conf:ro
+      # 运行时数据。注意：不要把空目录整体挂载到 /var/lib/asterisk，否则会遮蔽镜像内的
+      # moh/sounds/rest-api 等目录，导致 "Stasis initialization failed" 启动退出。
+      # 仅持久化需要跨重启保留的子目录（证书/密钥）；MOH 语音由宿主机 data/moh 提供，
+      # 因为镜像不包含任何语音文件（见 readme）。
+      - ${ASTERISK_KEYS_DIR:-../../asterisk/data/keys}:/var/lib/asterisk/keys
+      - ${ASTERISK_MOH_DIR:-../../asterisk/data/moh}:/var/lib/asterisk/moh
+      - ${ASTERISK_SPOOL_DIR:-../../asterisk/spool}:/var/spool/asterisk
+      - ${ASTERISK_LOG_DIR:-../../asterisk/log}:/var/log/asterisk
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - bytedesk-network
+
+networks:
+  bytedesk-network:
+    driver: bridge

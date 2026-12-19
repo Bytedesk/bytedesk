@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="261217-add-embedding-mode" author="bytedesk">
+        <addColumn tableName="bytedesk_core_embedding_settings">
+            <column name="embedding_mode" type="varchar(32)" defaultValue="TEXT">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="bytedesk_core_embedding_settings" columnName="embedding_mode"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

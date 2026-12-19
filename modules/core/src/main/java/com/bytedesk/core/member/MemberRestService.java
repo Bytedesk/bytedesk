@@ -119,7 +119,10 @@ public class MemberRestService extends BaseRestServiceWithExport<MemberEntity, M
         return organization.getMaxMembers() != null ? organization.getMaxMembers() : 20;
     }
 
-    private void assertMemberCapacityAvailable(String orgUid) {
+    /**
+     * 校验组织成员容量（默认组织不限制）。供成员创建、邀请创建/接受等入口复用。
+     */
+    public void assertMemberCapacityAvailable(String orgUid) {
         if (BytedeskConsts.DEFAULT_ORGANIZATION_UID.equals(orgUid)) {
             return;
         }
@@ -404,6 +407,86 @@ public class MemberRestService extends BaseRestServiceWithExport<MemberEntity, M
             throw new RuntimeException(I18Consts.I18N_MEMBER_SAVE_FAILED);
         }
         return savedMember;
+    }
+
+    /**
+     * 邀请/申请通过后为用户激活组织成员身份（供邀请接受与组织申请审批复用）：
+     * - 写入组织角色（默认 ROLE_USER）；若用户已有当前组织，保留不变
+     * - 已存在成员记录则置为 ACTIVE，否则创建 ACTIVE 成员（容量校验在创建前执行）
+     * - 不切换用户原 currentOrganization
+     *
+     * @return 激活/创建后的成员实体
+     */
+    @Transactional
+    public MemberEntity activateMemberForUser(UserEntity user, OrganizationEntity organization) {
+        if (user == null || organization == null || !StringUtils.hasText(organization.getUid())) {
+            throw new RuntimeException(I18Consts.I18N_MEMBER_SAVE_FAILED);
+        }
+        String orgUid = organization.getUid();
+        // 不走缓存，拿受管实体：后续 updateUserRoles/ensureCurrentOrganization 均在当前事务内生效
+        UserEntity applicant = userService.findByUidWithOrganizations(user.getUid())
+                .orElseThrow(() -> new RuntimeException(I18Consts.I18N_USER_NOT_FOUND));
+
+        String originalCurrentOrgUid = applicant.getCurrentOrganization() != null
+                && StringUtils.hasText(applicant.getCurrentOrganization().getUid())
+                        ? applicant.getCurrentOrganization().getUid()
+                        : null;
+        userService.updateUserRoles(applicant, new HashSet<>(Arrays.asList(BytedeskConsts.DEFAULT_ROLE_USER_UID)),
+                orgUid, originalCurrentOrgUid != null);
+
+        Optional<MemberEntity> existedMember = memberRepository.findByUserAndOrgUidAndDeletedFalse(applicant, orgUid);
+        if (existedMember.isPresent()) {
+            MemberEntity member = existedMember.get();
+            if (!MemberStatusEnum.ACTIVE.name().equalsIgnoreCase(member.getStatus())) {
+                member.setStatus(MemberStatusEnum.ACTIVE.name());
+                memberRepository.save(member);
+            }
+            return member;
+        }
+
+        // 邀请/审批阶段到此处才真正新增成员，容量以当前时刻为准
+        assertMemberCapacityAvailable(orgUid);
+
+        MemberRequest memberRequest = MemberRequest.builder()
+                .nickname(resolveMemberNickname(applicant))
+                .email(applicant.getEmail())
+                .country(applicant.getCountry())
+                .mobile(applicant.getMobile())
+                .status(MemberStatusEnum.ACTIVE.name())
+                .roleUids(new HashSet<>(Arrays.asList(BytedeskConsts.DEFAULT_ROLE_USER_UID)))
+                .orgUid(orgUid)
+                .build();
+        MemberEntity member = modelMapper.map(memberRequest, MemberEntity.class);
+        member.setUid(uidUtils.getUid());
+        member.setOrgUid(orgUid);
+        member.setAvatar(resolveMemberAvatar(null, null));
+        member.setDescription(resolveMemberDescription(null, null));
+        member.setAllowedLoginPlatforms(
+                MemberLoginPlatformEnum.defaultForRoleUids(memberRequest.getRoleUids()));
+        member.setUser(applicant);
+        MemberEntity savedMember = memberRepository.save(member);
+
+        // 与 updateUserRoles(preserveCurrentOrganization=true) 同口径：确保原 currentOrganization 不被切换
+        if (originalCurrentOrgUid != null && !originalCurrentOrgUid.equals(orgUid)) {
+            UserEntity refreshed = userService.findByUidWithOrganizations(applicant.getUid())
+                    .orElseThrow(() -> new RuntimeException(I18Consts.I18N_USER_NOT_FOUND));
+            if (refreshed.getCurrentOrganization() == null
+                    || !originalCurrentOrgUid.equals(refreshed.getCurrentOrganization().getUid())) {
+                userService.ensureCurrentOrganization(refreshed, originalCurrentOrgUid);
+                userService.save(refreshed);
+            }
+        }
+        return savedMember;
+    }
+
+    private String resolveMemberNickname(UserEntity user) {
+        if (StringUtils.hasText(user.getNickname())) {
+            return user.getNickname();
+        }
+        if (StringUtils.hasText(user.getUsername())) {
+            return user.getUsername();
+        }
+        return user.getEmail() != null ? user.getEmail() : user.getMobile();
     }
 
     @Transactional

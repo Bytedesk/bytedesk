@@ -35,7 +35,7 @@ core-custom / core-organization / core-admin / core-jwt / core-testing / core-bo
 socket / upload / minio / preview / kbase / ip / push / sms / watermark /
 call-freeswitch / call-mrcp / webrtc / redis / oauth / logging /
 jpa / web / actuator / springdoc / mq / mail / quartz / multipart /
-ai-models / ai-neo4j / ai-zhipuai / ai-dashscope / ai-deepseek / ai-ollama / ai-providers / ai-observation / ai-asr-tts / ai-searxng / ai-mcp / ai-skills /
+ai-models / ai-neo4j / ai-zhipuai / ai-aliyun-dashscope / ai-aliyun-openai / ai-deepseek / ai-ollama / ai-providers / ai-observation / ai-asr-tts / ai-searxng / ai-mcp / ai-skills /
 elasticsearch / flowable / batch / thirdparty-aliyun / thirdparty-tencent / thirdparty-wechat / thirdparty-douyin / translate / docker-compose / etcd
 
 prod 另有：datasource.properties（单文件）、liangshibao.properties（客户项目）

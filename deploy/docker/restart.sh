@@ -18,7 +18,7 @@ PROJECT_NAME="${PROJECT_NAME:-bytedesk}"
 # 核心中间件：
 #   redis | elasticsearch(别名 es)
 # 组件（任意组合）：
-#   freeswitch | mrcp | coturn | janus | livekit
+#   freeswitch | mrcp | coturn | janus | livekit | asterisk(SIP PBX，容器名 asterisk-bytedesk)
 #   searxng(别名 search) | neo4j | logstash | kibana | minio | rustfs
 #   prometheus | grafana | zipkin | otelcol(别名 opentelemetry) | gotenberg | james
 #   langfuse(Langfuse 容器 3 个：clickhouse → web/worker)
@@ -91,7 +91,7 @@ MRCP_CONTAINER="$(get_env_value MRCP_CONTAINER_NAME mrcp-server-bytedesk)"
 # 按依赖顺序排列的已知容器清单（db → redis/es → mq → 组件 → 应用），
 # 未知容器（如自定义 compose 追加的）排在最后
 # Langfuse：clickhouse 在前，web/worker 在后，均早于应用
-CANONICAL_ORDER="postgresql-bytedesk mysql-bytedesk oracle-bytedesk kingbase9-bytedesk redis-bytedesk elasticsearch-bytedesk artemis-bytedesk rabbitmq-bytedesk searxng-bytedesk neo4j-bytedesk minio-bytedesk rustfs-bytedesk gotenberg-bytedesk logstash-bytedesk james-bytedesk ${MRCP_CONTAINER} freeswitch-bytedesk coturn-bytedesk janus-bytedesk livekit-bytedesk prometheus-bytedesk grafana-bytedesk zipkin-bytedesk otelcol-bytedesk kibana-bytedesk langfuse-clickhouse langfuse-web langfuse-worker bytedesk"
+CANONICAL_ORDER="postgresql-bytedesk mysql-bytedesk oracle-bytedesk kingbase9-bytedesk redis-bytedesk elasticsearch-bytedesk artemis-bytedesk rabbitmq-bytedesk searxng-bytedesk neo4j-bytedesk minio-bytedesk rustfs-bytedesk gotenberg-bytedesk logstash-bytedesk james-bytedesk ${MRCP_CONTAINER} freeswitch-bytedesk coturn-bytedesk janus-bytedesk livekit-bytedesk asterisk-bytedesk prometheus-bytedesk grafana-bytedesk zipkin-bytedesk otelcol-bytedesk kibana-bytedesk langfuse-clickhouse langfuse-web langfuse-worker bytedesk"
 
 DB=""
 MQ=""
@@ -147,6 +147,7 @@ for arg in "$@"; do
     coturn) add_targets coturn-bytedesk ;;
     janus) add_targets janus-bytedesk ;;
     livekit) add_targets livekit-bytedesk ;;
+    asterisk) add_targets asterisk-bytedesk ;;
     searxng|search) add_targets searxng-bytedesk ;;
     neo4j) add_targets neo4j-bytedesk ;;
     logstash) add_targets logstash-bytedesk ;;
@@ -176,7 +177,7 @@ for arg in "$@"; do
     *)
       echo "[ERROR] Unknown keyword: '${arg}'"
       echo "Allowed: postgresql|pg|mysql|oracle|kingbase|kingbase9 artemis|rabbitmq redis|elasticsearch|es"
-      echo "        freeswitch mrcp coturn janus livekit searxng|search neo4j logstash kibana minio rustfs prometheus grafana zipkin otelcol gotenberg"
+      echo "        freeswitch mrcp coturn janus livekit asterisk searxng|search neo4j logstash kibana minio rustfs prometheus grafana zipkin otelcol gotenberg"
       echo "        james call webrtc obs langfuse app middleware all"
       exit 1
       ;;

@@ -19,6 +19,7 @@ public enum EmailPushTypeEnum {
     EMAIL_LOGIN,           // 邮箱登录
     EMAIL_RESET,           // 邮箱重置
     EMAIL_VERIFY,          // 邮箱验证
+    MEMBER_INVITATION,     // 成员邀请
     TICKET_NOTIFICATION;   // 工单通知
 
     public static EmailPushTypeEnum fromValue(String value) {

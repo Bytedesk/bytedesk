@@ -31,6 +31,7 @@ SPRING_DATASOURCE_PASSWORD=your-password
 - **应用安全**：`BYTEDESK_ADMIN_PASSWORD`、`BYTEDESK_ADMIN_VALIDATE_CODE`、`BYTEDESK_MEMBER_PASSWORD`、`BYTEDESK_JWT_SECRET_KEY`、`BYTEDESK_LICENSE_KEY`
 - **呼叫中心**：`COTURN_PASS`、`FREESWITCH_ESL_PASSWORD`、`FREESWITCH_DOMAIN`、`FREESWITCH_EXTERNAL_SIP_IP`、`FREESWITCH_EXTERNAL_RTP_IP`
 - **LiveKit（可选）**：`LIVEKIT_API_KEY`、`LIVEKIT_API_SECRET` 和客户端可访问的 `LIVEKIT_NODE_IP`；详见 [LiveKit 部署](./readme.livekit.md)
+- **Asterisk（可选）**：无必填密钥；分机密码与 AMI `secret` 在 `deploy/asterisk/conf/pjsip.conf`、`manager.conf` 中（示例值，生产务必修改），端口/目录覆盖见 `ASTERISK_*`；详见 [Asterisk 部署](./readme.asterisk.md)
 - **可选 API Key**：`SPRING_AI_*_API_KEY`、`BYTEDESK_TRANSLATE_BAIDU_*`
 - **Langfuse（可选 AI 追踪，默认不启用）**：`LANGFUSE_SALT`、`LANGFUSE_ENCRYPTION_KEY`、`LANGFUSE_NEXTAUTH_SECRET`、`LANGFUSE_CLICKHOUSE_PASSWORD`、`LANGFUSE_S3_SECRET_ACCESS_KEY`；应用侧 Basic 头 `LANGFUSE_OTLP_AUTHORIZATION_HEADER`（等同凭据）。全部由管理员生成，脚本不自动生成；不要写入 `.env.app` 或提交仓库，详见 [Langfuse 文档](./readme.langfuse.md)
 

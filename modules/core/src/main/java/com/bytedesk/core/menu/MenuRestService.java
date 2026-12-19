@@ -325,6 +325,8 @@ public class MenuRestService extends BaseRestServiceWithExport<MenuEntity, MenuR
     public void initMenus() {
         initMenusBySeeds(MenuInitData.adminMenus(), MenuTypeEnum.ADMIN.name(), false);
         initMenusBySeeds(MenuInitData.desktopMenus(), MenuTypeEnum.DESKTOP.name(), false);
+        initMenusBySeeds(MenuInitData.callAdminMenus(), MenuTypeEnum.CALL_ADMIN.name(), false);
+        initMenusBySeeds(MenuInitData.callMenus(), MenuTypeEnum.CALL.name(), false);
     }
 
     private void initMenusBySeeds(List<MenuInitData.MenuSeed> seeds, String type, boolean resetEnabled) {

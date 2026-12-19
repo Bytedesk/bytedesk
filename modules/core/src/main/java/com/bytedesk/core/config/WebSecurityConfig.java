@@ -68,6 +68,8 @@ public class WebSecurityConfig {
             .authorizeHttpRequests(auth -> auth
                     // Async 分发（SSE/StreamingResponseBody）已通过初次请求认证，跳过重新授权
                     .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
+                    // 成员邀请匿名预检：仅此 POST 路由放行（注册页在登录前读取组织信息），其余邀请 API 仍需认证
+                    .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/member/invitation/accept/info").permitAll()
                     // 系统状态监控接口允许匿名访问
                     // .requestMatchers("/api/system/**").permitAll()
                     .requestMatchers("/api/**").authenticated()

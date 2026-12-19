@@ -64,6 +64,7 @@ export declare interface BytedeskConfig {
     threadPath?: string;
     webrtcPath?: string;
     callPath?: string;
+    realtimePath?: string;
     ticketPath?: string;
     placement?: 'bottom-left' | 'bottom-right';
     marginBottom?: number;
@@ -405,6 +406,12 @@ declare class BytedeskWeb {
     showThread(config?: Partial<BytedeskConfig>): void;
     showWebrtc(config?: Partial<BytedeskConfig>): void;
     showCall(config?: Partial<BytedeskConfig>): void;
+    /**
+     * 在 SDK 弹窗窗口中打开实时语音对话页面（默认 /webrtc/tts-realtime）。
+     * 与 showCall 同样仅切换 chatPath，复用同一个弹窗与 iframe；
+     * 强制刷新以保证从其他页面（含 showEmbed 嵌入页）切换时可靠加载实时语音页。
+     */
+    showRealtime(config?: Partial<BytedeskConfig>): void;
     showTicket(config?: Partial<BytedeskConfig>): void;
     /**
      * 嵌入式显示外部网页（如帮助文档、产品页面等）

@@ -93,6 +93,25 @@ public class I18Consts {
             + "organization.apply.already.member";
     public static final String I18N_ORGANIZATION_APPLY_ALREADY_PENDING = I18N_PREFIX
             + "organization.apply.already.pending";
+    public static final String I18N_MEMBER_INVITATION = I18N_PREFIX + "member.invitation";
+    public static final String I18N_MEMBER_INVITATION_INVALID = I18N_PREFIX + "member.invitation.invalid";
+    public static final String I18N_MEMBER_INVITATION_EMAIL_MISMATCH = I18N_PREFIX
+            + "member.invitation.email.mismatch";
+    public static final String I18N_MEMBER_INVITATION_EMAIL_NOT_VERIFIED = I18N_PREFIX
+            + "member.invitation.email.not.verified";
+    public static final String I18N_MEMBER_INVITATION_DUPLICATE_OPEN = I18N_PREFIX
+            + "member.invitation.duplicate.open";
+    public static final String I18N_MEMBER_INVITATION_ADMIN_URL_NOT_CONFIGURED = I18N_PREFIX
+            + "member.invitation.admin.url.not.configured";
+    public static final String I18N_MEMBER_INVITATION_EMAILS_REQUIRED = I18N_PREFIX
+            + "member.invitation.emails.required";
+    public static final String I18N_MEMBER_INVITATION_EMAIL_TOO_MANY = I18N_PREFIX
+            + "member.invitation.email.too.many";
+    public static final String I18N_MEMBER_INVITATION_TOKEN_REQUIRED = I18N_PREFIX
+            + "member.invitation.token.required";
+    public static final String I18N_MEMBER_INVITATION_STATE_INVALID = I18N_PREFIX
+            + "member.invitation.state.invalid";
+    public static final String I18N_MEMBER_INVITATION_ADMIN_ONLY = I18N_PREFIX + "member.invitation.admin.only";
     public static final String I18N_ORGANIZATION_SETTINGS = I18N_PREFIX + "organization.settings";
     public static final String I18N_CITY = I18N_PREFIX + "city";
     public static final String I18N_WORKFLOW = I18N_PREFIX + "workflow";

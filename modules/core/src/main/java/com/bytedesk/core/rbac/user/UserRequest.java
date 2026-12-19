@@ -97,6 +97,10 @@ public class UserRequest extends BaseRequest {
 	// 组织名称搜索
 	private String currentOrganization;
 
+	// 成员 EMAIL 邀请注册：邀请 token（明文，仅请求体传输）。携带时走邀请专用注册分支：
+	// 后端校验邀请有效且目标邮箱与 email 一致，注册后将该邮箱标记为已验证
+	private String inviteToken;
+
 	// 角色 uid 列表（用于管理员更新用户在当前组织下的角色）
 	private Set<String> roleUids;
 

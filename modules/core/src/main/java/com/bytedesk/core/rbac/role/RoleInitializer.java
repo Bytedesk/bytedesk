@@ -140,6 +140,13 @@ public class RoleInitializer {
         authorityValuesToCreate.add(RoleAuthorityRules.JOBTITLE_UPDATE);
         authorityValuesToCreate.add(RoleAuthorityRules.JOBTITLE_DELETE);
 
+        // 成员邀请权限（modules/core member/invitation）。不加入 ROLE_USER 默认集；
+        // 写权限 authority 须在此显式创建，ROLE_ADMIN/SUPER 绑定才能命中
+        authorityValuesToCreate.add(RoleAuthorityRules.MEMBER_INVITATION_READ);
+        authorityValuesToCreate.add(RoleAuthorityRules.MEMBER_INVITATION_CREATE);
+        authorityValuesToCreate.add(RoleAuthorityRules.MEMBER_INVITATION_UPDATE);
+        authorityValuesToCreate.add(RoleAuthorityRules.MEMBER_INVITATION_DELETE);
+
         // 登录/改密审计日志权限（仅超级管理员）：authority 必须落库，
         // 超级管理员的 grantAllAuthoritiesForSuperUser 才能命中 LOGIN_LOG_READ / EXPORT
         authorityValuesToCreate.add(RoleAuthorityRules.LOGIN_LOG_READ);

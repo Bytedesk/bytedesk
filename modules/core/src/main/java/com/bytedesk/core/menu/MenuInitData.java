@@ -22,7 +22,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 /**
- * Default menu seeds for admin/desktop dashboards.
+ * Default menu seeds for dashboard applications.
  * Based on current frontend routes and dashboard menus, excluding auth/redirect/debug/404 routes.
  */
 public final class MenuInitData {
@@ -170,6 +170,53 @@ public final class MenuInitData {
                 seeds.add(MenuSeed.root("/quality", "quality", "safetyCertificate", "menu.dashboard.quality"));
                 seeds.add(MenuSeed.root("/contact", "contact", "contacts", "menu.dashboard.contact"));
                 seeds.add(MenuSeed.root("/data", "data", "lineChart", "menu.dashboard.data"));
+                seeds.add(MenuSeed.root("/setting", "mine", "setting", "menu.dashboard.mine"));
+                return seeds;
+        }
+
+        public static List<MenuSeed> callAdminMenus() {
+                List<MenuSeed> seeds = new ArrayList<>();
+                seeds.add(MenuSeed.root("/welcome", "dashboard", "dashboard", "menu.dashboard"));
+                seeds.add(MenuSeed.root("/call", "callcenter", "phone", "menu.callcenter"));
+                String[][] callItems = {
+                        {"destination", "destination"}, {"gateway", "gateway"}, {"settings", "settings"},
+                        {"call-route", "callRoute"}, {"ivr-menu", "ivrMenu"}, {"cdr", "cdr"},
+                        {"call-task", "callTask"}, {"customer", "callCustomer"}, {"recordings", "recordings"},
+                        {"call-popup", "callPopup"}, {"bridge", "bridge"}, {"dialplan", "dialplan"},
+                        {"voicemail", "voicemail"}, {"registration", "registration"}, {"trunk", "trunk"},
+                        {"acd", "acd"}, {"sip-profile", "sipProfile"}, {"device", "device"},
+                        {"ring-group", "ringGroup"}, {"conference-room", "conferenceRoom"},
+                        {"carrier-line", "carrierLine"}, {"conference-settings", "conferenceSettings"},
+                        {"restaurant", "restaurant"}
+                };
+                for (String[] item : callItems) {
+                        seeds.add(MenuSeed.child("/call/" + item[0], item[1], null, "/call", "menu.callcenter." + item[1]));
+                }
+                seeds.add(MenuSeed.root("/setting", "setting", "setting", "menu.setting"));
+                seeds.add(MenuSeed.root("/super", "super", "crown", "menu.super"));
+                String[][] superItems = {
+                        {"destination", "destination"}, {"gateway", "gateway"}, {"settings", "settings"},
+                        {"call-route", "callRoute"}, {"ivr-menu", "ivrMenu"}, {"cdr", "cdr"},
+                        {"call-task", "callTask"}, {"customer", "callCustomer"}, {"recordings", "recordings"},
+                        {"call-popup", "callPopup"}, {"bridge", "bridge"}, {"dialplan", "dialplan"},
+                        {"voicemail", "voicemail"}, {"registration", "registration"}, {"trunk", "trunk"},
+                        {"cti", "cti"}, {"esl-event", "eslEvent"}, {"ipblacklist", "ipBlacklist"},
+                        {"acd", "acd"}, {"sip-profile", "sipProfile"}, {"device", "device"},
+                        {"ring-group", "ringGroup"}, {"conference-room", "conferenceRoom"}, {"domain", "domain"},
+                        {"carrier-line", "carrierLine"}, {"conference-settings", "conferenceSettings"},
+                        {"xml-curl-trace", "xmlCurlTrace"}, {"control", "freeswitchControl"},
+                        {"recycle", "recycle"}, {"menu", "menu"}
+                };
+                for (String[] item : superItems) {
+                        seeds.add(MenuSeed.child("/super/" + item[0], item[1], null, "/super", "menu.super." + item[1]));
+                }
+                return seeds;
+        }
+
+        public static List<MenuSeed> callMenus() {
+                List<MenuSeed> seeds = new ArrayList<>();
+                seeds.add(MenuSeed.root("/callcenter", "callcenter", "phone", "menu.dashboard.callcenter"));
+                seeds.add(MenuSeed.root("/contact", "contact", "contacts", "menu.dashboard.contact"));
                 seeds.add(MenuSeed.root("/setting", "mine", "setting", "menu.dashboard.mine"));
                 return seeds;
         }

@@ -39,6 +39,8 @@ import com.bytedesk.core.login_log.LoginLogService;
 import com.bytedesk.core.login_log.LoginLogFailReasons;
 import com.bytedesk.core.push.service.PushSendResult;
 import com.bytedesk.core.rbac.token.TokenRestService;
+import com.bytedesk.core.rbac.user.UserRequest;
+import com.bytedesk.core.rbac.user.UserResponse;
 import com.bytedesk.core.rbac.user.UserService;
 import com.bytedesk.core.utils.JsonResult;
 
@@ -76,6 +78,9 @@ class AuthControllerTest {
 
     @Mock(answer = Answers.RETURNS_SELF)
     private LoginLogService.Recorder recorder;
+
+    @Mock
+    private com.bytedesk.core.member.invitation.MemberInvitationRestService memberInvitationRestService;
 
     @InjectMocks
     private AuthController authController;
@@ -209,5 +214,71 @@ class AuthControllerTest {
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         verify(authService).authenticateWithPlainPassword(authRequest);
+    }
+
+    @Test
+    void registerWithInviteTokenRegistersVerifiedEmailWithoutMobileCode() {
+        UserRequest request = new UserRequest();
+        request.setEmail("Target@Example.com");
+        request.setPassword("Passw0rd!");
+        request.setCode("123456");
+        request.setInviteToken("invite-token");
+        request.setPlatform("BYTEDESK");
+
+        when(kaptchaRedisService.checkKaptcha(null, null, null)).thenReturn(true);
+        when(pushService.validateCode("Target@Example.com", "123456", httpServletRequest)).thenReturn(true);
+        UserResponse userResponse = new UserResponse();
+        userResponse.setUsername("target@example.com");
+        when(userService.register(any(UserRequest.class))).thenReturn(userResponse);
+
+        ResponseEntity<?> response = authController.register(request, httpServletRequest);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        // 走邀请分支：校验邀请 + 邮箱验证码，不校验手机验证码
+        verify(memberInvitationRestService).validateInvitationForRegister("invite-token", "Target@Example.com");
+        verify(userService).register(request);
+        // username/num 与邮箱一致（trim，不强制小写；比对用 equalsIgnoreCase）
+        assertEquals("Target@Example.com", request.getUsername());
+        assertEquals("Target@Example.com", request.getNum());
+        assertEquals(Boolean.TRUE, request.getEmailVerified());
+        org.junit.jupiter.api.Assertions.assertNull(request.getMobile());
+    }
+
+    @Test
+    void registerWithInviteTokenStillRequiresEmailCode() {
+        UserRequest request = new UserRequest();
+        request.setEmail("target@example.com");
+        request.setPassword("Passw0rd!");
+        request.setCode("000000");
+        request.setInviteToken("invite-token");
+
+        when(kaptchaRedisService.checkKaptcha(null, null, null)).thenReturn(true);
+        when(pushService.validateCode("target@example.com", "000000", httpServletRequest)).thenReturn(false);
+
+        ResponseEntity<?> response = authController.register(request, httpServletRequest);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        verify(memberInvitationRestService).validateInvitationForRegister("invite-token", "target@example.com");
+        verify(userService, never()).register(any(UserRequest.class));
+    }
+
+    @Test
+    void registerWithoutInviteTokenKeepsMobileCodeFlow() {
+        UserRequest request = new UserRequest();
+        request.setUsername("user");
+        request.setMobile("13800138000");
+        request.setCountry("86");
+        request.setCode("123456");
+        request.setPassword("Passw0rd!");
+
+        when(kaptchaRedisService.checkKaptcha(null, null, null)).thenReturn(true);
+        when(pushService.validateCode("13800138000", "86", "123456", httpServletRequest)).thenReturn(true);
+        when(userService.register(any(UserRequest.class))).thenReturn(new UserResponse());
+
+        authController.register(request, httpServletRequest);
+
+        // 普通注册不触发邀请校验
+        verify(memberInvitationRestService, never()).validateInvitationForRegister(any(), any());
+        verify(userService).register(request);
     }
 }

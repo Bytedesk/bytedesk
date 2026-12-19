@@ -100,6 +100,14 @@ public class VisitorRequest extends BaseRequest {
 	@Builder.Default
 	private Boolean forceAgent = false;
 
+	/**
+	 * 转接链路由访客端自行发起音视频邀请（如 TTS 实时语音转人工页面）。
+	 * 为 true 时服务端不再在坐席接入后自动发起 WebRTC 邀请，避免与访客端邀请竞争产生重复呼叫。
+	 * 默认 false，保持现有音视频入口行为。
+	 */
+	@Builder.Default
+	private Boolean visitorInitiatedCall = false;
+
 	@Builder.Default
 	private String status = VisitorStatusEnum.ONLINE.name();
 

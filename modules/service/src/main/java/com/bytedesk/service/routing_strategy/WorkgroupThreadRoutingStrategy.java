@@ -1437,6 +1437,11 @@ public class WorkgroupThreadRoutingStrategy extends AbstractThreadRoutingStrateg
         if (visitorRequest == null || thread == null || agent == null) {
             return;
         }
+        if (Boolean.TRUE.equals(visitorRequest.getVisitorInitiatedCall())) {
+            // 访客端自行发起邀请（TTS 实时语音转人工等），服务端不再自动呼叫，避免重复邀请
+            log.debug("skip workgroup auto call invite: visitor initiated call, threadUid={}", thread.getUid());
+            return;
+        }
         if (!visitorRequest.shouldTriggerWebrtcInvite()) {
             return;
         }

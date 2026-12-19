@@ -41,6 +41,8 @@ public class EmbeddingSettingsRequest extends BaseRequest {
 
     private String model;
 
+    private String embeddingMode;
+
     private String baseUrl;
 
     private String apiKey;

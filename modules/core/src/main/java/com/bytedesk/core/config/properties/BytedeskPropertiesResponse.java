@@ -85,6 +85,8 @@ public class BytedeskPropertiesResponse implements Serializable {
          * 外网可访问的上传 API 地址（完整URL，不带上传路径），用于反向代理/多节点场景。
          */
         private String uploadApiUrl;
+        /** 外网可访问的 admin 管理后台基址（完整URL，不带末尾斜杠），用于邮件邀请链接 */
+        private String adminHtmlUrl;
         /**
          * 外网可访问的 MQTT WebSocket 地址（完整URL），用于反向代理场景。
          */
@@ -101,6 +103,7 @@ public class BytedeskPropertiesResponse implements Serializable {
         private Boolean loginMobileEnable = true;
         // private Boolean loginEmailEnable = false;
         private Boolean loginScanEnable = false;
+        private Boolean loginScanV2Enable = false;
         private Boolean loginWechatEnable = false;
         private Boolean loginGithubEnable = false;
         private Boolean loginFacebookEnable = false;

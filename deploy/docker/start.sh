@@ -18,7 +18,7 @@ PROJECT_NAME="${PROJECT_NAME:-bytedesk}"
 # 核心中间件（默认自动包含，显式写也不报错）：
 #   redis | elasticsearch(别名 es)
 # 组件（任意组合）：
-#   freeswitch | mrcp | coturn | janus | livekit
+#   freeswitch | mrcp | coturn | janus | livekit | asterisk(SIP PBX，默认不启动，详见 readme/readme.asterisk.md)
 #   searxng(别名 search) | neo4j | logstash | kibana | minio | rustfs
 #   prometheus | grafana | zipkin | otelcol(别名 opentelemetry) | gotenberg(文件预览转换)
 #   james(私有邮件服务器，自动创建 JAMES_DOMAIN/JAMES_USERNAME 对应的邮件域与账号)
@@ -46,6 +46,8 @@ PROJECT_NAME="${PROJECT_NAME:-bytedesk}"
 #   ./start.sh call middleware                # 呼叫中心中间件（freeswitch + mrcp）
 #   ./start.sh call webrtc all obs logstash kibana
 #   ./start.sh all minio searxng neo4j
+#   ./start.sh livekit all                # 可选 LiveKit 服务，需先配置 .env
+#   ./start.sh asterisk middleware        # 可选 Asterisk SIP PBX（默认不启动，详见 readme/readme.asterisk.md）
 #   ./start.sh all james                # 私有邮件服务器（微语邮箱模块）
 #   ./start.sh postgresql minio langfuse       # Langfuse（复用已有 PG/Redis/MinIO）
 #   ./start.sh langfuse-standalone             # Langfuse（自动选 postgresql + minio）
@@ -67,6 +69,7 @@ ENABLE_MRCP=false
 ENABLE_COTURN=false
 ENABLE_JANUS=false
 ENABLE_LIVEKIT=false
+ENABLE_ASTERISK=false
 ENABLE_SEARXNG=false
 ENABLE_NEO4J=false
 ENABLE_LOGSTASH=false
@@ -84,7 +87,7 @@ ENABLE_LANGFUSE_STANDALONE=false
 TARGET=""
 
 usage() {
-  sed -n '10,56p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '10,58p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit 1
 }
 
@@ -125,6 +128,7 @@ for arg in "$@"; do
     coturn) ENABLE_COTURN=true ;;
     janus) ENABLE_JANUS=true ;;
     livekit) ENABLE_LIVEKIT=true ;;
+    asterisk) ENABLE_ASTERISK=true ;;
     searxng|search) ENABLE_SEARXNG=true ;;
     neo4j) ENABLE_NEO4J=true ;;
     logstash) ENABLE_LOGSTASH=true ;;
@@ -159,7 +163,7 @@ for arg in "$@"; do
     *)
       echo "[ERROR] Unknown keyword: '${arg}'"
       echo "Allowed: postgresql|pg|mysql|oracle|kingbase|kingbase9 artemis|rabbitmq redis|elasticsearch|es"
-      echo "        freeswitch mrcp coturn janus livekit searxng|search neo4j logstash kibana minio rustfs prometheus grafana zipkin otelcol gotenberg"
+      echo "        freeswitch mrcp coturn janus livekit asterisk searxng|search neo4j logstash kibana minio rustfs prometheus grafana zipkin otelcol gotenberg"
       echo "        james call webrtc obs langfuse langfuse-standalone middleware all"
       exit 1
       ;;
@@ -243,6 +247,7 @@ add_file "compose-${MQ}.yaml"
 [[ "${ENABLE_COTURN}" == true ]] && add_file compose-coturn.yaml
 [[ "${ENABLE_JANUS}" == true ]] && add_file compose-janus.yaml
 [[ "${ENABLE_LIVEKIT}" == true ]] && add_file compose-livekit.yaml
+[[ "${ENABLE_ASTERISK}" == true ]] && add_file compose-asterisk.yaml
 [[ "${ENABLE_SEARXNG}" == true ]] && add_file compose-searxng.yaml
 [[ "${ENABLE_NEO4J}" == true ]] && add_file compose-neo4j.yaml
 [[ "${ENABLE_LOGSTASH}" == true ]] && add_file compose-logstash.yaml
@@ -797,6 +802,7 @@ components_summary=""
 [[ "${ENABLE_COTURN}" == true ]] && components_summary="${components_summary} coturn"
 [[ "${ENABLE_JANUS}" == true ]] && components_summary="${components_summary} janus"
 [[ "${ENABLE_LIVEKIT}" == true ]] && components_summary="${components_summary} livekit"
+[[ "${ENABLE_ASTERISK}" == true ]] && components_summary="${components_summary} asterisk"
 [[ "${ENABLE_SEARXNG}" == true ]] && components_summary="${components_summary} searxng"
 [[ "${ENABLE_LOGSTASH}" == true ]] && components_summary="${components_summary} logstash"
 [[ "${ENABLE_KIBANA}" == true ]] && components_summary="${components_summary} kibana"

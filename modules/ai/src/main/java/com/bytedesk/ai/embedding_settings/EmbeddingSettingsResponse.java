@@ -43,6 +43,8 @@ public class EmbeddingSettingsResponse extends BaseResponse {
 
     private String model;
 
+    private String embeddingMode;
+
     private String baseUrl;
 
     private String apiKey;

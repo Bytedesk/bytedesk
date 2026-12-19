@@ -52,6 +52,7 @@ public class ConvertUtils {
         // 明确设置Custom所有字段的值，确保从配置中获取
         if (bytedeskProperties.getCustom() != null) {
             response.getCustom().setUploadApiUrl(bytedeskProperties.getCustom().getUploadApiUrl());
+            response.getCustom().setAdminHtmlUrl(bytedeskProperties.getCustom().getAdminHtmlUrl());
             response.getCustom().setMqttWebsocketUrl(bytedeskProperties.getCustom().getMqttWebsocketUrl());
             response.getCustom().setShowRightCornerChat(bytedeskProperties.getCustom().getShowRightCornerChat());
             response.getCustom().setLoginUsernameEnable(bytedeskProperties.getCustom().getLoginUsernameEnable());
@@ -59,7 +60,9 @@ public class ConvertUtils {
             response.getCustom().setLoginMaxRetryLockTime(bytedeskProperties.getCustom().getLoginMaxRetryLockTime());
             response.getCustom().setLoginMobileEnable(bytedeskProperties.getCustom().getLoginMobileEnable());
             // response.getCustom().setLoginEmailEnable(bytedeskProperties.getCustom().getLoginEmailEnable());
-            response.getCustom().setLoginScanEnable(bytedeskProperties.getCustom().getLoginScanEnable());
+            // Legacy clients do not support the secure scan protocol.
+            response.getCustom().setLoginScanEnable(false);
+            response.getCustom().setLoginScanV2Enable(bytedeskProperties.getCustom().getLoginScanEnable());
             // 第三方登录开关：OIDC/CAS（企业模块 /auth/oidc /auth/cas），登录页据此显示按钮
             response.getCustom().setLoginOidcEnable(bytedeskProperties.getCustom().getLoginOidcEnable());
             response.getCustom().setLoginCasEnable(bytedeskProperties.getCustom().getLoginCasEnable());

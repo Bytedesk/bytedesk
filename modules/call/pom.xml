@@ -94,6 +94,14 @@
 			<version>2.2.4</version>
 		</dependency>
 
+		<!-- Asterisk AMI / FastAGI client (Apache-2.0), used by the optional asterisk PBX provider -->
+		<!-- https://github.com/asterisk-java/asterisk-java -->
+		<dependency>
+			<groupId>org.asteriskjava</groupId>
+			<artifactId>asterisk-java</artifactId>
+			<version>3.41.0</version>
+		</dependency>
+
 	</dependencies>
 
 	<build>

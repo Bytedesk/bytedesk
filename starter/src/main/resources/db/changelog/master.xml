@@ -72,5 +72,14 @@
     <include file="db/changelog/migration/261210_drop_retail_snapshot_legacy_fk.xml" />
     <include file="db/changelog/migration/261211_remove_airline_user_trip_table.xml" />
     <include file="db/changelog/migration/261214_add_wechat_ilink_foundation.xml" />
+    <include file="db/changelog/migration/261217_add_embedding_mode.xml" />
+
+    <!-- 知识库独立图片向量索引任务：状态机 + (upload_uid, kb_uid, space_tag) 唯一约束
+         规划：docs/plans/2026-12-16-kbase-multimodal-embedding-plan.md §5.1 -->
+    <include file="db/changelog/migration/261218_add_kbase_file_image_vector.xml" />
+
+    <!-- 成员邀请：主表（token_hash 唯一）+ 接受记录表（同一用户重复接受幂等）
+         规划：docs/plans/2026-12-18-team-member-invitation-plan.md §3.8 -->
+    <include file="db/changelog/migration/261218_add_team_member_invitation.xml" />
 
 </databaseChangeLog>

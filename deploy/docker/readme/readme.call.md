@@ -40,3 +40,14 @@
 - FreeSWITCH 数据库默认对接 `bytedesk-postgresql`（`.env` 中 `FREESWITCH_DB_HOST` 可覆盖为 `bytedesk-mysql`，并同步 `FREESWITCH_DB_PORT=3306` / `FREESWITCH_DB_USERNAME` / `FREESWITCH_DB_PASSWORD`）
 - MRCP Server 指向：`.env` 中 `FREESWITCH_BAIDU_MRCP_SERVER_HOST=bytedesk-mrcp`（服务名，与旧版 `bytedesk-mrcp-server` 不同）
 - Apple Silicon 本地运行 MRCP 使用 amd64 镜像（`MRCP_PLATFORM=linux/amd64` 由 Docker Desktop 模拟）
+
+## Asterisk（独立可选组件）
+
+如需独立的 Asterisk SIP PBX（非 FreeSWITCH 方案），使用 `asterisk` 关键字，与 `call` 组合互不影响、可同时启用，端口已互相避让：
+
+```bash
+./start.sh asterisk middleware   # 中间件 + Asterisk
+./start.sh asterisk call all     # Asterisk + FreeSWITCH/MRCP + 应用
+```
+
+详见 [readme.asterisk.md](./readme.asterisk.md)。

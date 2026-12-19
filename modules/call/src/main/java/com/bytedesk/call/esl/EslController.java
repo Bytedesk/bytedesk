@@ -10,6 +10,7 @@ import com.bytedesk.core.constant.I18Consts;
 import com.bytedesk.call.xml_curl_trace.XmlCurlTraceService;
 import com.bytedesk.core.utils.JsonResult;
 import com.bytedesk.core.rbac.role.RolePermissions;
+import com.bytedesk.core.rbac.auth.AuthService;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -29,6 +30,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.access.AccessDeniedException;
 
 @Slf4j
 @RestController
@@ -39,13 +41,19 @@ public class EslController {
     private final EslService eslService;
     private final EslEventStreamService eslEventStreamService;
     private final ObjectProvider<XmlCurlTraceService> xmlCurlTraceServiceProvider;
+    private final AuthService authService;
+    private final ObjectProvider<EslUserExtensionResolver> extensionResolverProvider;
 
     public EslController(EslService eslService,
                          EslEventStreamService eslEventStreamService,
-                         ObjectProvider<XmlCurlTraceService> xmlCurlTraceServiceProvider) {
+                         ObjectProvider<XmlCurlTraceService> xmlCurlTraceServiceProvider,
+                         AuthService authService,
+                         ObjectProvider<EslUserExtensionResolver> extensionResolverProvider) {
         this.eslService = eslService;
         this.eslEventStreamService = eslEventStreamService;
         this.xmlCurlTraceServiceProvider = xmlCurlTraceServiceProvider;
+        this.authService = authService;
+        this.extensionResolverProvider = extensionResolverProvider;
     }
 
     // 健康与通用
@@ -153,14 +161,27 @@ public class EslController {
     }
 
     /** 订阅ESL事件流（SSE） */
-    @PreAuthorize(RolePermissions.ROLE_SUPER)
+    @PreAuthorize("hasAnyRole('SUPER', 'USER')")
     @Operation(summary = "Stream Events", description = "Stream ESL events via SSE")
     @ActionAnnotation(title = I18Consts.I18N_ESL, action = I18Consts.I18N_ACTION_SEND, description = "send esl")
     @GetMapping(value = "/events/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter streamEvents(
             @RequestParam(required = false) String eventName,
             @RequestParam(required = false) String eventSubclass) {
-        return eslEventStreamService.subscribe(eventName, eventSubclass);
+        if (authService.isSuperUser()) {
+            return eslEventStreamService.subscribe(eventName, eventSubclass);
+        }
+        String userUid = authService.requireUser().getUid();
+        EslUserExtensionResolver resolver = extensionResolverProvider.getIfAvailable();
+        if (resolver == null) {
+            throw new AccessDeniedException("User extension resolution is unavailable");
+        }
+        var extensions = resolver.findExtensions(userUid);
+        if (extensions.isEmpty()) {
+            throw new AccessDeniedException("No enabled extension is bound to the user");
+        }
+        return eslEventStreamService.subscribeForUser(eventName, eventSubclass, extensions,
+                () -> resolver.findExtensions(userUid));
     }
 
     /** 事件流运行状态 */

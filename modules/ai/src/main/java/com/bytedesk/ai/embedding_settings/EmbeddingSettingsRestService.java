@@ -35,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
+import org.springframework.web.client.RestClientResponseException;
 
 import com.bytedesk.ai.provider.aliyun.dashscope.embedding.DashScopeEmbeddingModel;
 import com.bytedesk.ai.provider.aliyun.dashscope.embedding.DashScopeEmbeddingOptions;
@@ -80,6 +81,8 @@ public class EmbeddingSettingsRestService extends BaseRestServiceWithExport<Embe
 
     private final EmbeddingSettingsReindexService embeddingSettingsReindexService;
 
+    private final EmbeddingSettingsMultimodalTestService multimodalTestService;
+
     private final AuthService authService;
     
     private final PermissionService permissionService;
@@ -94,6 +97,15 @@ public class EmbeddingSettingsRestService extends BaseRestServiceWithExport<Embe
         Pageable pageable = request.getPageable();
         Specification<EmbeddingSettingsEntity> specs = EmbeddingSettingsSpecification.search(request, authService);
         return embedding_settingsRepository.findAll(specs, pageable);
+    }
+
+    private void validateModeActivation(EmbeddingSettingsEntity entity) {
+        EmbeddingModeEnum mode = EmbeddingModeEnum.fromSettings(
+                entity.getEmbeddingMode(), entity.getProvider(), entity.getType());
+        if (mode == EmbeddingModeEnum.MULTIMODAL && Boolean.TRUE.equals(entity.getDefaultSettings())) {
+            throw new IllegalArgumentException(
+                    "Multimodal settings cannot be activated until versioned index rebuild and validation are available");
+        }
     }
 
     @Override
@@ -183,6 +195,7 @@ public class EmbeddingSettingsRestService extends BaseRestServiceWithExport<Embe
         if (!StringUtils.hasText(request.getUid())) {
             entity.setUid(uidUtils.getUid());
         }
+        validateModeActivation(entity);
         clearOtherDefaultsIfNeeded(entity);
         // 
         EmbeddingSettingsEntity savedEntity = save(entity);
@@ -206,8 +219,16 @@ public class EmbeddingSettingsRestService extends BaseRestServiceWithExport<Embe
                 throw new RuntimeException(I18Consts.I18N_PERMISSION_UPDATE_DENIED);
             }
             
+            String existingApiKey = entity.getApiKey();
+            if (!StringUtils.hasText(request.getEmbeddingMode())) {
+                request.setEmbeddingMode(entity.getEmbeddingMode());
+            }
             applyDefaults(request);
+            if (!StringUtils.hasText(request.getApiKey())) {
+                request.setApiKey(existingApiKey);
+            }
             modelMapper.map(request, entity);
+            validateModeActivation(entity);
             clearOtherDefaultsIfNeeded(entity);
             //
             EmbeddingSettingsEntity savedEntity = save(entity);
@@ -239,6 +260,7 @@ public class EmbeddingSettingsRestService extends BaseRestServiceWithExport<Embe
                 latestEntity.setType(entity.getType());
                 latestEntity.setProvider(entity.getProvider());
                 latestEntity.setModel(entity.getModel());
+                latestEntity.setEmbeddingMode(entity.getEmbeddingMode());
                 latestEntity.setBaseUrl(entity.getBaseUrl());
                 latestEntity.setApiKey(entity.getApiKey());
                 latestEntity.setDimensions(entity.getDimensions());
@@ -282,36 +304,37 @@ public class EmbeddingSettingsRestService extends BaseRestServiceWithExport<Embe
         deleteByUid(request.getUid());
     }
 
-    /**
-     * 测试向量化是否正常
-     * 使用与实际向量索引相同的配置查找逻辑：defaultSettings=true 且 enabled=true
-     */
+    /** Test vectorization using the enabled settings row selected by the admin UI. */
     public EmbeddingSettingsTestResponse testVectorization(EmbeddingSettingsRequest request) {
         requireSuperUser(false);
 
-        // 与实际 FaqVectorService → EmbeddingSettingsKbaseVectorStoreResolver 使用相同的查找逻辑
-        Optional<EmbeddingSettingsEntity> optional = findDefaultByLevelAndType(LevelEnum.PLATFORM.name(), EmbeddingSettingsTypeEnum.KBASE.name());
+        if (request == null || !StringUtils.hasText(request.getUid())) {
+            return EmbeddingSettingsTestResponse.fail("embedding settings uid is required");
+        }
+        Optional<EmbeddingSettingsEntity> optional = findByUid(request.getUid());
         if (optional.isEmpty() || optional.get().isDeleted() || !Boolean.TRUE.equals(optional.get().getEnabled())) {
-            return EmbeddingSettingsTestResponse.fail(
-                "未找到默认启用的 Embedding 配置 (defaultSettings=true, enabled=true)。请在 Embedding Settings 页面设置一条记录为默认并启用。");
+            return EmbeddingSettingsTestResponse.fail("Enabled embedding settings were not found");
         }
         EmbeddingSettingsEntity entity = optional.get();
 
-        log.info("测试向量化: uid={}, provider={}, model={}, apiKey={}",
-                entity.getUid(), entity.getProvider(), entity.getModel(),
-                StringUtils.hasText(entity.getApiKey()) ? "***" + entity.getApiKey().substring(Math.max(0, entity.getApiKey().length() - 4)) : "(empty)");
-
         try {
-            EmbeddingModel embeddingModel = buildEmbeddingModel(entity);
-            embeddingModel.embed("test");
-            return EmbeddingSettingsTestResponse.success("向量化测试成功 (provider=" + entity.getProvider() + ", model=" + entity.getModel() + ")");
-        } catch (Exception e) {
-            log.warn("EmbeddingSettings vectorization test failed: uid={}, provider={}, model={}, error={}",
-                    entity.getUid(), entity.getProvider(), entity.getModel(), e.getMessage());
-            String errorMsg = e.getMessage();
-            if (e.getCause() != null && e.getCause().getMessage() != null) {
-                errorMsg = e.getCause().getMessage();
+            if (EmbeddingModeEnum.fromSettings(entity.getEmbeddingMode(), entity.getProvider(), entity.getType())
+                    == EmbeddingModeEnum.MULTIMODAL) {
+                int dimensions = multimodalTestService.test(entity);
+                return EmbeddingSettingsTestResponse.success("Multimodal text vectorization test passed (provider="
+                        + entity.getProvider() + ", model=" + entity.getModel() + ", dimensions=" + dimensions
+                        + "). Image input testing is not available yet.");
             }
+            EmbeddingModel embeddingModel = buildEmbeddingModel(entity);
+            float[] vector = embeddingModel.embed("test");
+            return EmbeddingSettingsTestResponse.success("Vectorization test passed (provider="
+                    + entity.getProvider() + ", model=" + entity.getModel() + ", dimensions=" + vector.length + ")");
+        } catch (Exception e) {
+            log.warn("EmbeddingSettings vectorization test failed: uid={}, provider={}, model={}, errorType={}",
+                    entity.getUid(), entity.getProvider(), entity.getModel(), e.getClass().getSimpleName());
+            String errorMsg = e instanceof RestClientResponseException responseException
+                    ? "Provider returned HTTP " + responseException.getStatusCode().value()
+                    : StringUtils.hasText(e.getMessage()) ? e.getMessage() : "Provider test failed";
             return EmbeddingSettingsTestResponse.fail(errorMsg);
         }
     }
@@ -431,7 +454,9 @@ public class EmbeddingSettingsRestService extends BaseRestServiceWithExport<Embe
 
     @Override
     public EmbeddingSettingsResponse convertToResponse(EmbeddingSettingsEntity entity) {
-        return modelMapper.map(entity, EmbeddingSettingsResponse.class);
+        EmbeddingSettingsResponse response = modelMapper.map(entity, EmbeddingSettingsResponse.class);
+        response.setApiKey(null);
+        return response;
     }
 
     @Override
@@ -458,6 +483,8 @@ public class EmbeddingSettingsRestService extends BaseRestServiceWithExport<Embe
         if (!StringUtils.hasText(request.getProvider())) {
             request.setProvider(resolveEmbeddingProvider());
         }
+        request.setEmbeddingMode(EmbeddingModeEnum.fromSettings(
+                request.getEmbeddingMode(), request.getProvider(), request.getType()).name());
         if (!StringUtils.hasText(request.getModel())) {
             request.setModel(resolveEmbeddingModel(request.getProvider()));
         }
@@ -496,6 +523,8 @@ public class EmbeddingSettingsRestService extends BaseRestServiceWithExport<Embe
         if (!StringUtils.hasText(entity.getProvider())) {
             entity.setProvider(resolveEmbeddingProvider());
         }
+        entity.setEmbeddingMode(EmbeddingModeEnum.fromSettings(
+                entity.getEmbeddingMode(), entity.getProvider(), entity.getType()).name());
         if (!StringUtils.hasText(entity.getModel())) {
             entity.setModel(resolveEmbeddingModel(entity.getProvider()));
         }

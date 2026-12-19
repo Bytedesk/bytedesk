@@ -491,7 +491,7 @@ public class BdUploadUtils {
             if (read >= 12 && ascii(header, "RIFF") && ascii(header, 8, "WEBP")) return "image/webp";
             if (ascii(header, "BM")) return "image/bmp";
             if (matches(header, 0x49, 0x49, 0x2A, 0x00) || matches(header, 0x4D, 0x4D, 0x00, 0x2A)) return "image/tiff";
-            if (read >= 12 && ascii(header, 4, "ftyp")) return "image/heic";
+            if (read >= 16 && ascii(header, 4, "ftyp") && isHeicFtyp(header)) return "image/heic";
             if (matches(header, 0x1A, 0x45, 0xDF, 0xA3)) return "video/webm";
             if (ascii(header, "fLaC")) return "audio/flac";
             if (ascii(header, "ID3")) return "audio/mpeg";
@@ -557,5 +557,17 @@ public class BdUploadUtils {
             }
         }
         return true;
+    }
+
+    private static boolean isHeicFtyp(byte[] header) {
+        long boxSize = ((header[0] & 0xFFL) << 24)
+                | ((header[1] & 0xFFL) << 16)
+                | ((header[2] & 0xFFL) << 8)
+                | (header[3] & 0xFFL);
+        if (boxSize < 16 || boxSize == 1) {
+            return false;
+        }
+        return ascii(header, 8, "heic") || ascii(header, 8, "heix")
+                || ascii(header, 8, "hevc") || ascii(header, 8, "hevx");
     }
 }

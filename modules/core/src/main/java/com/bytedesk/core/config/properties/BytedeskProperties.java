@@ -416,6 +416,12 @@ public class BytedeskProperties implements EnvironmentAware {
          * 例如：https://support.example.com/ticket
          */
         private String ticketHtmlUrl;
+        /**
+         * 外网可访问的 admin 管理后台基址（完整URL，不带末尾斜杠），用于邮件邀请中的注册页链接，
+         * 最终拼成 /auth/register#invite=<token>。例如：https://example.com/admin
+         * 未配置时邮件邀请标记 ADMIN_URL_NOT_CONFIGURED 失败，不回退 upload.url（可能是内网 API 地址）。
+         */
+        private String adminHtmlUrl;
         private Boolean showRightCornerChat = true;
         private String rightCornerChatPlacement = "bottom-right"; // 位置：bottom-right / bottom-left
         private Boolean showDemo = true; // 是否显示演示
