@@ -110,16 +110,36 @@ public class FileImageVectorService {
         return Optional.of(repository.save(entity));
     }
 
+    @Transactional(readOnly = true)
+    public Optional<FileImageVectorEntity> findByUid(String uid) {
+        return repository.findByUid(uid).filter(entity -> !entity.isDeleted());
+    }
+
     /** 只有确认写入目标索引后才调用；回填实际维度与稳定文档 ID。 */
     @Transactional
     public void markSuccess(String uid, String docId, int dimensions) {
+        markSuccess(uid, docId, dimensions, null, null);
+    }
+
+    @Transactional
+    public boolean markSuccess(String uid, String docId, int dimensions, String contentVersion, String mimeType) {
         FileImageVectorEntity entity = require(uid);
+        if (entity.statusEnum() == ImageVectorStatusEnum.CANCELLED) {
+            return false;
+        }
         entity.setStatus(ImageVectorStatusEnum.SUCCESS.name());
         entity.setDocId(docId);
         entity.setDimensions(dimensions);
+        if (StringUtils.hasText(contentVersion)) {
+            entity.setContentVersion(contentVersion);
+        }
+        if (StringUtils.hasText(mimeType)) {
+            entity.setMimeType(mimeType);
+        }
         entity.setErrorMessage(null);
         entity.setLastProcessedAt(BdDateUtils.now());
         repository.save(entity);
+        return true;
     }
 
     @Transactional
@@ -142,6 +162,16 @@ public class FileImageVectorService {
     }
 
     @Transactional
+    public int cancelAll(String uploadUid, String kbUid) {
+        return repository.cancelAllByUploadUidAndKbUid(uploadUid, kbUid, ImageVectorStatusEnum.CANCELLED.name());
+    }
+
+    @Transactional
+    public int cancelAllByKbUid(String kbUid) {
+        return repository.cancelAllByKbUid(kbUid, ImageVectorStatusEnum.CANCELLED.name());
+    }
+
+    @Transactional
     public void cancel(String uid) {
         FileImageVectorEntity entity = require(uid);
         entity.setStatus(ImageVectorStatusEnum.CANCELLED.name());
@@ -154,8 +184,18 @@ public class FileImageVectorService {
     }
 
     @Transactional(readOnly = true)
+    public List<FileImageVectorEntity> findByUploadUidAndKbUid(String uploadUid, String kbUid) {
+        return repository.findByUploadUidAndKbUidAndDeletedFalse(uploadUid, kbUid);
+    }
+
+    @Transactional(readOnly = true)
     public List<FileImageVectorEntity> findByKbUidAndSpaceTag(String kbUid, String spaceTag) {
         return repository.findByKbUidAndSpaceTagAndDeletedFalse(kbUid, spaceTag);
+    }
+
+    @Transactional(readOnly = true)
+    public List<FileImageVectorEntity> findByKbUid(String kbUid) {
+        return repository.findByKbUidAndDeletedFalse(kbUid);
     }
 
     @Transactional(readOnly = true)

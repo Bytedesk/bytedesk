@@ -3,7 +3,7 @@
 百炼 DashScope 原生翻译：文本翻译（Qwen-MT）与图像翻译。
 
 - 官方文档：<https://docs.bailian.console.aliyun.com/zh/model-studio/qwen-mt-api>、<https://docs.bailian.console.aliyun.com/zh/model-studio/image-translation-api>
-- 规划文档：`docs/plans/2026-12-02-aliyun-bailian-rest-api-expansion-plan.md`（E7 / E9）
+- 规划文档：`docs/plans/done/2026-12-02-aliyun-bailian-rest-api-expansion-plan.md`（E7 / E9）
 
 ## 类
 

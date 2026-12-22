@@ -3,7 +3,7 @@
 `com.bytedesk.ai.provider.aliyun.dashscope` —— 百炼 DashScope 原生 HTTP 接口（`https://dashscope.aliyuncs.com/api/v1/...` 或业务空间专属域名）的 REST 代理。
 
 - 官方 API 参考：<https://help.aliyun.com/zh/model-studio/developer-reference/>
-- 规划文档：`docs/plans/2026-12-02-aliyun-bailian-rest-api-expansion-plan.md`
+- 规划文档：`docs/plans/done/2026-12-02-aliyun-bailian-rest-api-expansion-plan.md`
 
 ## 子包
 

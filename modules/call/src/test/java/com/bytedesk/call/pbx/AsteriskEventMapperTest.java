@@ -11,10 +11,12 @@ import org.asteriskjava.manager.event.HangupEvent;
 import org.asteriskjava.manager.event.ManagerEvent;
 import org.asteriskjava.manager.event.NewChannelEvent;
 import org.asteriskjava.manager.event.NewStateEvent;
+import org.asteriskjava.manager.event.OriginateResponseEvent;
 import org.asteriskjava.manager.event.VarSetEvent;
 import org.junit.jupiter.api.Test;
 
 import com.bytedesk.call.config.CallSwitchEvent;
+import com.bytedesk.call.pbx.asterisk.AsteriskChannelRegistry;
 import com.bytedesk.call.pbx.asterisk.AsteriskEventMapper;
 import com.bytedesk.call.pbx.asterisk.AsteriskHangupCause;
 
@@ -26,6 +28,135 @@ import com.bytedesk.call.pbx.asterisk.AsteriskHangupCause;
 class AsteriskEventMapperTest {
 
     private final AsteriskEventMapper mapper = new AsteriskEventMapper();
+
+    // ---- agent-leg correlation via OriginateResponse -------------------------------
+
+    @Test
+    void originateResponseBindsAcdAgentLegIdToRealUniqueidAndFeedsRegistry() {
+        AsteriskChannelRegistry registry = new AsteriskChannelRegistry();
+        AsteriskEventMapper m = new AsteriskEventMapper(registry);
+        OriginateResponseEvent e = new OriginateResponseEvent(this);
+        e.setActionId(AsteriskEventMapper.originateActionId("agent-leg-1"));
+        e.setResponse("Success");
+        e.setUniqueId("1734500000.42");
+        e.setChannel("PJSIP/6002-00000002");
+        e.setCallerIdNum("6001");
+
+        List<CallSwitchEvent> out = m.map(e);
+
+        assertThat(out).extracting(ev -> ev.getEventName()).containsExactly(PbxEventNames.CHANNEL_CREATE);
+        assertThat(out.get(0).getHeaders()).containsEntry(PbxEventNames.HEADER_UNIQUE_ID, "1734500000.42")
+                .containsEntry(PbxEventNames.HEADER_ACD_AGENT_LEG_ID, "agent-leg-1")
+                .containsEntry("variable_acd_agent_leg_uuid", "agent-leg-1");
+        // The adapter can now address the leg either by the ACD id or the real Uniqueid.
+        assertThat(registry.resolveChannel("agent-leg-1")).contains("PJSIP/6002-00000002");
+        assertThat(registry.resolveChannel("1734500000.42")).contains("PJSIP/6002-00000002");
+        assertThat(m.agentLegIdOf("1734500000.42")).contains("agent-leg-1");
+    }
+
+    @Test
+    void originateFailureEmitsNothingAndDropsAlias() {
+        AsteriskChannelRegistry registry = new AsteriskChannelRegistry();
+        AsteriskEventMapper m = new AsteriskEventMapper(registry);
+        registry.alias("agent-leg-9", "1734500000.9");
+        OriginateResponseEvent e = new OriginateResponseEvent(this);
+        e.setActionId(AsteriskEventMapper.originateActionId("agent-leg-9"));
+        e.setResponse("Failure");
+        e.setReason(3);
+        e.setUniqueId("1734500000.9");
+
+        assertThat(m.map(e)).isEmpty();
+        assertThat(registry.knows("agent-leg-9")).isFalse();
+        assertThat(m.agentLegIdOf("1734500000.9")).isEmpty();
+    }
+
+    @Test
+    void originateResponseWithoutUniqueidIsIgnoredNotGuessed() {
+        OriginateResponseEvent e = new OriginateResponseEvent(this);
+        e.setActionId(AsteriskEventMapper.originateActionId("agent-leg-1"));
+        e.setResponse("Success");
+
+        assertThat(mapper.map(e)).isEmpty();
+        assertThat(mapper.agentLegIdOf("agent-leg-1")).isEmpty();
+    }
+
+    @Test
+    void originateResponseForForeignActionIdIsIgnored() {
+        OriginateResponseEvent e = new OriginateResponseEvent(this);
+        e.setActionId("bridge-123");
+        e.setResponse("Success");
+        e.setUniqueId("1734500000.1");
+
+        assertThat(mapper.map(e)).isEmpty();
+    }
+
+    @Test
+    void actionIdRoundTripSurvivesAnyAcdId() {
+        String id = "a/b?c&d=e f-汉字";
+        assertThat(AsteriskEventMapper.agentLegIdFromActionId(AsteriskEventMapper.originateActionId(id))).contains(id);
+        assertThat(AsteriskEventMapper.agentLegIdFromActionId("acd-originate-")).isEmpty();
+        assertThat(AsteriskEventMapper.agentLegIdFromActionId(null)).isEmpty();
+    }
+
+    @Test
+    void agentLegEventsCarryAcdAgentLegIdSoAcdCanResolveQueueEntry() {
+        OriginateResponseEvent originated = new OriginateResponseEvent(this);
+        originated.setActionId(AsteriskEventMapper.originateActionId("agent-leg-1"));
+        originated.setResponse("Success");
+        originated.setUniqueId("1734500000.42");
+        originated.setChannel("PJSIP/6002-00000002");
+        mapper.map(originated);
+
+        NewStateEvent up = new NewStateEvent(this);
+        up.setUniqueId("1734500000.42");
+        up.setChannel("PJSIP/6002-00000002");
+        up.setState("Up");
+        List<CallSwitchEvent> answer = mapper.map(up);
+
+        assertThat(answer).extracting(ev -> ev.getEventName()).containsExactly(PbxEventNames.CHANNEL_ANSWER);
+        // Real Uniqueid stays the identity; the ACD id rides along for the map lookup fallback.
+        assertThat(answer.get(0).getHeaders()).containsEntry(PbxEventNames.HEADER_UNIQUE_ID, "1734500000.42")
+                .containsEntry(PbxEventNames.HEADER_ACD_AGENT_LEG_ID, "agent-leg-1");
+
+        BridgeEnterEvent cust = new BridgeEnterEvent(this);
+        cust.setUniqueId("cust-1");
+        cust.setChannel("PJSIP/6001-00000001");
+        cust.setBridgeUniqueId("b1");
+        mapper.map(cust);
+        BridgeEnterEvent agent = new BridgeEnterEvent(this);
+        agent.setUniqueId("1734500000.42");
+        agent.setBridgeUniqueId("b1");
+        List<CallSwitchEvent> bridges = mapper.map(agent);
+        assertThat(bridges.get(0).getHeaders()).containsEntry(PbxEventNames.HEADER_ACD_AGENT_LEG_ID, "agent-leg-1");
+        assertThat(bridges.get(1).getHeaders()).doesNotContainKey(PbxEventNames.HEADER_ACD_AGENT_LEG_ID);
+
+        HangupEvent h = new HangupEvent(this);
+        h.setUniqueId("1734500000.42");
+        h.setCause(16);
+        List<CallSwitchEvent> hangups = mapper.map(h);
+        assertThat(hangups).allSatisfy(ev -> assertThat(ev.getHeaders())
+                .containsEntry(PbxEventNames.HEADER_ACD_AGENT_LEG_ID, "agent-leg-1"));
+        // and the alias is released with the leg
+        assertThat(mapper.agentLegIdOf("1734500000.42")).isEmpty();
+    }
+
+    @Test
+    void hangupForgetsChannelInSharedRegistry() {
+        AsteriskChannelRegistry registry = new AsteriskChannelRegistry();
+        AsteriskEventMapper m = new AsteriskEventMapper(registry);
+        NewChannelEvent nc = new NewChannelEvent(this);
+        nc.setUniqueId("cust-1");
+        nc.setChannel("PJSIP/6001-00000001");
+        m.map(nc);
+        assertThat(registry.resolveChannel("cust-1")).contains("PJSIP/6001-00000001");
+
+        HangupEvent h = new HangupEvent(this);
+        h.setUniqueId("cust-1");
+        h.setChannel("PJSIP/6001-00000001");
+        m.map(h);
+
+        assertThat(registry.knows("cust-1")).isFalse();
+    }
 
     @Test
     void newChannelEmitsCreateOnlyNeverAnswer() {

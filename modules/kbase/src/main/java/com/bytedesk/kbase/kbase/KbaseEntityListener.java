@@ -20,6 +20,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import com.bytedesk.core.config.BytedeskEventPublisher;
 import com.bytedesk.core.utils.ApplicationContextHolder;
 import com.bytedesk.kbase.kbase.event.KbaseCreateEvent;
+import com.bytedesk.kbase.kbase.event.KbaseDeleteEvent;
 import com.bytedesk.kbase.kbase.event.KbaseUpdateEvent;
 
 import jakarta.persistence.PostPersist;
@@ -55,7 +56,11 @@ public class KbaseEntityListener {
     void postUpdate(KbaseEntity kbase) {
         // log.info("kbase postUpdate: {}", kbase.getName());
         BytedeskEventPublisher publisher = ApplicationContextHolder.getBean(BytedeskEventPublisher.class);
-        publishAfterCommit(publisher, new KbaseUpdateEvent(this, kbase));
+        if (kbase.isDeleted()) {
+            publishAfterCommit(publisher, new KbaseDeleteEvent(this, kbase));
+        } else {
+            publishAfterCommit(publisher, new KbaseUpdateEvent(this, kbase));
+        }
     }
 
 

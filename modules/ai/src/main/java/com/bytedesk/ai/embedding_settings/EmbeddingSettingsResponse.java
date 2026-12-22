@@ -61,4 +61,6 @@ public class EmbeddingSettingsResponse extends BaseResponse {
 
     private Boolean enabled;
 
+    private Boolean multimodalActive;
+
 }

@@ -138,6 +138,16 @@ class FileImageVectorServiceTest {
     }
 
     @Test
+    void markSuccessDoesNotReviveCancelledTask() {
+        FileImageVectorEntity entity = taskWithStatus(ImageVectorStatusEnum.CANCELLED);
+        when(repository.findByUid("t")).thenReturn(Optional.of(entity));
+
+        assertFalse(service.markSuccess("t", "image_up-1_ark-v1", 1024, "hash", "image/png"));
+        assertEquals(ImageVectorStatusEnum.CANCELLED, entity.statusEnum());
+        verify(repository, never()).save(entity);
+    }
+
+    @Test
     void deletedTaskIsTreatedAsMissing() {
         FileImageVectorEntity deleted = taskWithStatus(ImageVectorStatusEnum.NEW);
         deleted.setDeleted(true);

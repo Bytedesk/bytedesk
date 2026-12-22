@@ -1,7 +1,7 @@
 # 决策模型测试（Spring AI `DecisionModel` + Ollama `d1-omni`）
 
 本文说明如何测试 `com.bytedesk.ai.provider.ollama` 包中的决策模型演示接口。
-设计说明与范围见规划文档：[docs/plans/2026-11-26-ollama-decision-model-demo-plan.md](../../../../../../../../../../docs/plans/2026-11-26-ollama-decision-model-demo-plan.md)。
+设计说明与范围见规划文档：[docs/plans/done/2026-11-26-ollama-decision-model-demo-plan.md](../../../../../../../../../../docs/plans/done/2026-11-26-ollama-decision-model-demo-plan.md)。
 英文版：[readme.decision.md](readme.decision.md)。
 
 参考：[Spring AI Decision Models](https://docs.spring.io/spring-ai/reference/api/decision.html) ·

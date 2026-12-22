@@ -5,6 +5,16 @@
     xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <changeSet id="261217-add-embedding-mode" author="bytedesk">
+        <validCheckSum>9:2536dc202f20bdaca12df241b3cffa49</validCheckSum>
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_core_embedding_settings"/>
+                <not>
+                    <columnExists tableName="bytedesk_core_embedding_settings"
+                        columnName="embedding_mode"/>
+                </not>
+            </and>
+        </preConditions>
         <addColumn tableName="bytedesk_core_embedding_settings">
             <column name="embedding_mode" type="varchar(32)" defaultValue="TEXT">
                 <constraints nullable="false"/>

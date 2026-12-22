@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        工作组实时语音机器人级配置（规划 docs/plans/2026-12-18-robot-realtime-voice-settings-plan.md §3.1/§3.2）：
+        - RobotLlm.realtimeVoice（@Embeddable RobotRealtimeVoice）映射到 bytedesk_ai_robot 物理列
+        - 每列独立 changeset + columnExists 前置条件，避免部分列已存在时跳过其余列
+        - bytedesk_ai_robot 由 Hibernate ddl-auto=update 依据实体生成；Liquibase 先于 Hibernate 执行，
+          全新库时表尚不存在 → MARK_RAN 后由 ddl-auto 按新实体建表（含新列，默认 false），不会永久漏列
+        - 存量兼容（§6 决议 2）：加列瞬间所有已存在行均为 NULL，这些行必然是升级前数据，回填 enabled=true
+          保留原入口能力；升级后新建机器人经 RobotRestService.create 规范化写入明确值（false），不会是 NULL，
+          因此不会把新建机器人误判为存量；显式关闭由 merge 写入 false，回填只针对 NULL 不会覆盖
+        跨库兼容：addColumn / update 为标准标签，不使用原生 SQL；update 的 SET 列名不加表别名（PostgreSQL/KingBase 兼容）。
+    -->
+
+    <changeSet id="261221-10-add-ai-robot-llm-realtime-enabled" author="copilot">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="bytedesk_ai_robot"/>
+            <not>
+                <columnExists tableName="bytedesk_ai_robot" columnName="is_llm_realtime_enabled"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="bytedesk_ai_robot">
+            <column name="is_llm_realtime_enabled" type="boolean">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261221-11-add-ai-robot-llm-realtime-model" author="copilot">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="bytedesk_ai_robot"/>
+            <not>
+                <columnExists tableName="bytedesk_ai_robot" columnName="llm_realtime_model"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="bytedesk_ai_robot">
+            <column name="llm_realtime_model" type="varchar(128)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261221-12-add-ai-robot-llm-realtime-voice" author="copilot">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="bytedesk_ai_robot"/>
+            <not>
+                <columnExists tableName="bytedesk_ai_robot" columnName="llm_realtime_voice"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="bytedesk_ai_robot">
+            <column name="llm_realtime_voice" type="varchar(128)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261221-13-add-ai-robot-llm-realtime-turn-detection" author="copilot">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="bytedesk_ai_robot"/>
+            <not>
+                <columnExists tableName="bytedesk_ai_robot" columnName="llm_realtime_turn_detection"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="bytedesk_ai_robot">
+            <column name="llm_realtime_turn_detection" type="varchar(32)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <!-- 存量回填：仅升级前已存在的行（enabled 为 NULL）；升级后新建行由 JPA 写入明确值，不受影响 -->
+    <changeSet id="261221-14-backfill-ai-robot-llm-realtime-legacy" author="copilot">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="bytedesk_ai_robot"/>
+            <columnExists tableName="bytedesk_ai_robot" columnName="is_llm_realtime_enabled"/>
+            <columnExists tableName="bytedesk_ai_robot" columnName="llm_realtime_model"/>
+            <columnExists tableName="bytedesk_ai_robot" columnName="llm_realtime_voice"/>
+            <columnExists tableName="bytedesk_ai_robot" columnName="llm_realtime_turn_detection"/>
+        </preConditions>
+        <update tableName="bytedesk_ai_robot">
+            <column name="is_llm_realtime_enabled" valueBoolean="true"/>
+            <column name="llm_realtime_model" value="qwen-audio-3.0-realtime-plus"/>
+            <column name="llm_realtime_voice" value="longanqian"/>
+            <column name="llm_realtime_turn_detection" value="server_vad"/>
+            <where>is_llm_realtime_enabled IS NULL</where>
+        </update>
+    </changeSet>
+
+</databaseChangeLog>

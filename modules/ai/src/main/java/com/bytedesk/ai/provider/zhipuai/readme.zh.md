@@ -16,5 +16,5 @@ Controller 接口仅在 `bytedesk.debug=true` 时开放：
 | zrag | `/zhipuai/zrag` | P3；基于 `/api/zrag` 的 ReAct 问答流；`X-Session-Id` 用于续聊 |
 | realtime | `/ws/zhipuai/realtime` | P3；WebSocket 桥接，默认关闭 |
 
-实施与验收状态见 [智谱 REST 规划](../../../../../../../../../docs/plans/2026-12-02-zhipuai-rest-api-expansion-plan.md)。
+实施与验收状态见 [智谱 REST 规划](../../../../../../../../../docs/plans/done/2026-12-02-zhipuai-rest-api-expansion-plan.md)。
 真实上游尚未验收。

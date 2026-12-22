@@ -3,7 +3,7 @@
 `com.bytedesk.ai.provider.aliyun.openai` —— 百炼 OpenAI 兼容接口（`/compatible-mode/v1`）的 provider 层实现，按功能拆分为子包。**2026-12-03 由单包拆分**，所有 URL 路径（`/api/v1/aliyun/openai/**`）保持不变。
 
 - 官方文档：<https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope>
-- 规划文档：`docs/plans/2026-12-02-aliyun-bailian-rest-api-expansion-plan.md`（E2 / E6 / E8 / E10 / E13）、`2026-12-02-aliyun-bailian-intent-audio-video-plan.md`（P1）
+- 规划文档：`docs/plans/done/2026-12-02-aliyun-bailian-rest-api-expansion-plan.md`（E2 / E6 / E8 / E10 / E13）、`2026-12-02-aliyun-bailian-intent-audio-video-plan.md`（P1）
 
 ## 子包
 

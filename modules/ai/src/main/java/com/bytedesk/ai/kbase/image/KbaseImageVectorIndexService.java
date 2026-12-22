@@ -126,11 +126,50 @@ public class KbaseImageVectorIndexService {
                 throw new IllegalStateException("Written vector was not found in the target index");
             }
 
-            taskService.markSuccess(task.getUid(), document.getId(), vector.length);
+            if (!taskService.markSuccess(task.getUid(), document.getId(), vector.length,
+                    image.contentVersion(), image.mimeType().toString())) {
+                store.delete(List.of(document.getId()));
+                return Outcome.SKIPPED;
+            }
             return Outcome.INDEXED;
         } catch (RuntimeException e) {
             taskService.markError(task.getUid(), sanitize(e));
             return Outcome.FAILED;
+        }
+    }
+
+    public void deleteVectors(String uploadUid, String kbUid, EmbeddingSettingsEntity settings) {
+        if (settings == null || !Boolean.TRUE.equals(settings.getEnabled()) || settings.isDeleted()) {
+            return;
+        }
+        MultimodalEmbeddingModel model = modelFactory.create(settings);
+        String activeSpaceTag = spaceTag(model.vectorSpaceId());
+        List<String> documentIds = taskService.findByUploadUidAndKbUid(uploadUid, kbUid).stream()
+                .filter(task -> activeSpaceTag.equals(task.getSpaceTag()))
+                // 不用 FileImageVectorEntity::getDocId：@NullMarked 下方法引用会触发 Null type safety 警告
+                .map(task -> task.getDocId())
+                .filter(StringUtils::hasText)
+                .distinct()
+                .toList();
+        if (!documentIds.isEmpty()) {
+            storeResolver.buildMultimodalVectorStore(settings, model).delete(documentIds);
+        }
+    }
+
+    public void deleteVectorsForKb(String kbUid, EmbeddingSettingsEntity settings) {
+        if (settings == null || !Boolean.TRUE.equals(settings.getEnabled()) || settings.isDeleted()) {
+            return;
+        }
+        MultimodalEmbeddingModel model = modelFactory.create(settings);
+        String activeSpaceTag = spaceTag(model.vectorSpaceId());
+        List<String> documentIds = taskService.findByKbUid(kbUid).stream()
+                .filter(task -> activeSpaceTag.equals(task.getSpaceTag()))
+                .map(task -> task.getDocId())
+                .filter(StringUtils::hasText)
+                .distinct()
+                .toList();
+        if (!documentIds.isEmpty()) {
+            storeResolver.buildMultimodalVectorStore(settings, model).delete(documentIds);
         }
     }
 

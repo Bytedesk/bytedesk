@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -35,8 +36,9 @@ import lombok.extern.slf4j.Slf4j;
  * 文件上传/对象存储配置覆盖应用器（SuperDisk 后台配置 → 运行时生效）
  *
  * 职责：
- * 1. 启动时（PostConstruct，早于 UploadConfig.uploadDir Bean 初始化）应用 DB 覆盖值到
- *    BytedeskProperties.upload / storage 与 UploadSecurityConfig；
+ * 1. 启动时应用 DB 覆盖值到 BytedeskProperties.upload / storage 与 UploadSecurityConfig：
+ *    @PostConstruct 先快照静态默认值（早于 UploadConfig.uploadDir Bean 初始化），
+ *    DB 合并则在所有单例就绪后执行（见 afterSingletonsInstantiated）；
  * 2. 快照静态默认值（应用覆盖前的 properties 值），供 /query 展示「默认值」列；
  * 3. 保存后台配置后（SystemConfigRestService.save）重新应用，实现免重启热更新。
  *
@@ -51,7 +53,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class SystemConfigUploadApplier {
+public class SystemConfigUploadApplier implements SmartInitializingSingleton {
 
     private final BytedeskProperties bytedeskProperties;
 
@@ -78,13 +80,24 @@ public class SystemConfigUploadApplier {
     private String defaultStoragePublicRead;
     private String defaultStoragePresignedExpiryDays;
 
-    /**
-     * 启动时应用覆盖：先快照静态默认值，再合并 DB 覆盖值。
-     * 任何异常仅记录日志并回退静态配置，不阻断启动。
-     */
+    /** 快照静态默认值（应用覆盖前的 properties/compose 值），供查询接口「默认值」列回显。 */
     @PostConstruct
     public void init() {
         snapshotDefaults();
+    }
+
+    /**
+     * 启动时应用覆盖：在所有单例就绪后合并 DB 覆盖值。
+     *
+     * <p>DB 覆盖值的应用放在 {@link SmartInitializingSingleton#afterSingletonsInstantiated()}：
+     * 该阶段所有单例（含 jasyptStringEncryptor、JPA repository 等）均已创建完毕，
+     * 且早于 Web 容器对外提供服务。若放在 @PostConstruct 中读 DB 并解密 ENC(...)，
+     * 会受 bean 创建顺序影响，可能早于 StringEncryptor 就绪而导致解密失败。</p>
+     *
+     * <p>任何异常仅记录日志并回退静态配置，不阻断启动。</p>
+     */
+    @Override
+    public void afterSingletonsInstantiated() {
         try {
             applyOverrides();
             log.info("Upload/storage system config applied, provider: {}", bytedeskProperties.getStorageProviderName());

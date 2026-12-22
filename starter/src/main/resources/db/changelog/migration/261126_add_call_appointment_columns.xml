@@ -15,43 +15,284 @@
     -->
 
     <changeSet id="261126-10-appointment-reservation-columns" author="copilot">
-        <preConditions onFail="MARK_RAN">
-            <tableExists tableName="bytedesk_call_appointment"/>
-            <not>
-                <columnExists tableName="bytedesk_call_appointment" columnName="reservation_date"/>
-            </not>
+        <validCheckSum>9:177b58a5f1df66c4bac352bd596809e1</validCheckSum>
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <not><columnExists tableName="bytedesk_call_appointment" columnName="appointment_status"/></not>
+            </and>
         </preConditions>
         <addColumn tableName="bytedesk_call_appointment">
             <column name="appointment_status" type="java.sql.Types.VARCHAR(32)">
                 <constraints nullable="false"/></column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261126-11-appointment-source-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <not><columnExists tableName="bytedesk_call_appointment" columnName="appointment_source"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_call_appointment">
             <column name="appointment_source" type="java.sql.Types.VARCHAR(32)">
                 <constraints nullable="false"/></column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261126-12-appointment-customer-name-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <not><columnExists tableName="bytedesk_call_appointment" columnName="customer_name"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_call_appointment">
             <column name="customer_name" type="java.sql.Types.VARCHAR(64)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261126-13-appointment-mobile-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <not><columnExists tableName="bytedesk_call_appointment" columnName="mobile"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_call_appointment">
             <column name="mobile" type="java.sql.Types.VARCHAR(32)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261126-14-appointment-party-size-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <not><columnExists tableName="bytedesk_call_appointment" columnName="party_size"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_call_appointment">
             <column name="party_size" type="java.sql.Types.INTEGER"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261126-15-appointment-reservation-date-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <not><columnExists tableName="bytedesk_call_appointment" columnName="reservation_date"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_call_appointment">
             <column name="reservation_date" type="java.sql.Types.DATE"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261126-16-appointment-shift-uid-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <not><columnExists tableName="bytedesk_call_appointment" columnName="shift_uid"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_call_appointment">
             <column name="shift_uid" type="java.sql.Types.VARCHAR(64)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261126-17-appointment-estimated-arrival-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <not><columnExists tableName="bytedesk_call_appointment" columnName="estimated_arrival"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_call_appointment">
             <column name="estimated_arrival" type="java.sql.Types.TIME"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261126-18-appointment-restaurant-uid-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <not><columnExists tableName="bytedesk_call_appointment" columnName="restaurant_uid"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_call_appointment">
             <column name="restaurant_uid" type="java.sql.Types.VARCHAR(64)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261126-19-appointment-area-uid-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <not><columnExists tableName="bytedesk_call_appointment" columnName="area_uid"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_call_appointment">
             <column name="area_uid" type="java.sql.Types.VARCHAR(64)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261126-21-appointment-area-preference-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <not><columnExists tableName="bytedesk_call_appointment" columnName="area_preference"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_call_appointment">
             <column name="area_preference" type="java.sql.Types.VARCHAR(32)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261126-22-appointment-table-uid-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <not><columnExists tableName="bytedesk_call_appointment" columnName="table_uid"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_call_appointment">
             <column name="table_uid" type="java.sql.Types.VARCHAR(64)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261126-23-appointment-special-requests-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <not><columnExists tableName="bytedesk_call_appointment" columnName="special_requests"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_call_appointment">
             <column name="special_requests" type="clob"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261126-24-appointment-ai-handled-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <not><columnExists tableName="bytedesk_call_appointment" columnName="ai_handled"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_call_appointment">
             <column name="ai_handled" type="java.sql.Types.BOOLEAN"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261126-25-appointment-call-uuid-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <not><columnExists tableName="bytedesk_call_appointment" columnName="call_uuid"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_call_appointment">
             <column name="call_uuid" type="java.sql.Types.VARCHAR(64)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261126-26-appointment-thread-uid-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <not><columnExists tableName="bytedesk_call_appointment" columnName="thread_uid"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_call_appointment">
             <column name="thread_uid" type="java.sql.Types.VARCHAR(64)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261126-27-appointment-avg-price-snapshot-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <not><columnExists tableName="bytedesk_call_appointment" columnName="avg_price_snapshot"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_call_appointment">
             <column name="avg_price_snapshot" type="java.sql.Types.DOUBLE"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261126-28-appointment-deposit-amount-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <not><columnExists tableName="bytedesk_call_appointment" columnName="deposit_amount"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_call_appointment">
             <column name="deposit_amount" type="java.sql.Types.DOUBLE"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261126-29-appointment-checkin-at-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <not><columnExists tableName="bytedesk_call_appointment" columnName="checkin_at"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_call_appointment">
             <column name="checkin_at" type="java.sql.Types.TIMESTAMP"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261126-32-appointment-cancel-reason-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <not><columnExists tableName="bytedesk_call_appointment" columnName="cancel_reason"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_call_appointment">
             <column name="cancel_reason" type="java.sql.Types.VARCHAR(255)"/>
         </addColumn>
+    </changeSet>
+
+    <changeSet id="261126-33-appointment-restaurant-date-index" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <columnExists tableName="bytedesk_call_appointment" columnName="restaurant_uid"/>
+                <columnExists tableName="bytedesk_call_appointment" columnName="reservation_date"/>
+                <not><indexExists tableName="bytedesk_call_appointment" indexName="idx_appointment_restaurant_date"/></not>
+            </and>
+        </preConditions>
         <createIndex indexName="idx_appointment_restaurant_date" tableName="bytedesk_call_appointment">
             <column name="restaurant_uid"/>
             <column name="reservation_date"/>
         </createIndex>
+    </changeSet>
+
+    <changeSet id="261126-34-appointment-mobile-index" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <columnExists tableName="bytedesk_call_appointment" columnName="mobile"/>
+                <not><indexExists tableName="bytedesk_call_appointment" indexName="idx_appointment_mobile"/></not>
+            </and>
+        </preConditions>
         <createIndex indexName="idx_appointment_mobile" tableName="bytedesk_call_appointment">
             <column name="mobile"/>
         </createIndex>
+    </changeSet>
+
+    <changeSet id="261126-35-appointment-call-index" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <columnExists tableName="bytedesk_call_appointment" columnName="call_uuid"/>
+                <not><indexExists tableName="bytedesk_call_appointment" indexName="idx_appointment_call"/></not>
+            </and>
+        </preConditions>
         <createIndex indexName="idx_appointment_call" tableName="bytedesk_call_appointment">
             <column name="call_uuid"/>
         </createIndex>
@@ -59,9 +300,15 @@
 
     <!-- 已有行补默认值（新列 NOT NULL 需要）；跨库：SET 列名不加表别名 -->
     <changeSet id="261126-20-appointment-backfill-defaults" author="copilot">
-        <preConditions onFail="MARK_RAN">
-            <tableExists tableName="bytedesk_call_appointment"/>
-            <columnExists tableName="bytedesk_call_appointment" columnName="appointment_status"/>
+        <validCheckSum>9:4ca5b974b6b42657c27ae75cc9b76df5</validCheckSum>
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_appointment"/>
+                <columnExists tableName="bytedesk_call_appointment" columnName="appointment_status"/>
+                <columnExists tableName="bytedesk_call_appointment" columnName="appointment_source"/>
+                <columnExists tableName="bytedesk_call_appointment" columnName="party_size"/>
+                <columnExists tableName="bytedesk_call_appointment" columnName="ai_handled"/>
+            </and>
         </preConditions>
         <update tableName="bytedesk_call_appointment">
             <column name="appointment_status" value="CONFIRMED"/>

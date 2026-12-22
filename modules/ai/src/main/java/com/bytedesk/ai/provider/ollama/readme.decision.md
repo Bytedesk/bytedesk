@@ -1,7 +1,7 @@
 # Decision Model testing (Spring AI `DecisionModel` + Ollama `d1-omni`)
 
 This document explains how to test the decision-model demo endpoints in the `com.bytedesk.ai.provider.ollama` package.
-Design notes and scope are in the plan: [docs/plans/2026-11-26-ollama-decision-model-demo-plan.md](../../../../../../../../../../docs/plans/2026-11-26-ollama-decision-model-demo-plan.md).
+Design notes and scope are in the plan: [docs/plans/done/2026-11-26-ollama-decision-model-demo-plan.md](../../../../../../../../../../docs/plans/done/2026-11-26-ollama-decision-model-demo-plan.md).
 Chinese version: [readme.decision.zh.md](readme.decision.zh.md).
 
 References: [Spring AI Decision Models](https://docs.spring.io/spring-ai/reference/api/decision.html) ·

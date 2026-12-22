@@ -136,4 +136,25 @@ class SystemConfigUploadApplierTest {
         assertEquals("uploads", properties.getUpload().getDir());
         assertEquals("http://127.0.0.1:19000", properties.getStorage().getEndpoint());
     }
+
+    @Test
+    void afterSingletonsInstantiatedAppliesOverridesAndDecryptsSecretKey() {
+        overrides.put(SystemConfigConsts.KEY_STORAGE_SECRET_KEY, "ENC(cipher-secret)");
+
+        applier.afterSingletonsInstantiated();
+
+        // encryptor 未就绪时解密返回原值，不抛异常（线上启动阶段日志即来源于此）
+        assertEquals("ENC(cipher-secret)", properties.getStorage().getSecretKey());
+    }
+
+    @Test
+    void afterSingletonsInstantiatedSurvivesRepositoryFailure() {
+        when(systemConfigRepository.findByOrgUidAndDeletedFalse(anyString()))
+                .thenThrow(new IllegalStateException("db not ready"));
+
+        applier.afterSingletonsInstantiated();
+
+        // 回退静态配置，不阻断启动
+        assertEquals("uploads", properties.getUpload().getDir());
+    }
 }

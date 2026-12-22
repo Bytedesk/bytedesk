@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="261221-add-multimodal-activation" author="bytedesk">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_core_embedding_settings"/>
+                <not>
+                    <columnExists tableName="bytedesk_core_embedding_settings"
+                        columnName="is_multimodal_active"/>
+                </not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_core_embedding_settings">
+            <column name="is_multimodal_active" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="bytedesk_core_embedding_settings" columnName="is_multimodal_active"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

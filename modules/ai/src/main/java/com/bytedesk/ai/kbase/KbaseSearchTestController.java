@@ -20,7 +20,10 @@ import com.bytedesk.ai.robot.RobotLlm;
 import com.bytedesk.ai.robot.RobotProtobuf;
 import com.bytedesk.ai.robot.RobotRestService;
 import com.bytedesk.ai.robot.enums.RobotSearchTypeEnum;
+import com.bytedesk.ai.embedding_settings.EmbeddingSettingsPermissions;
+import com.bytedesk.ai.kbase.image.KbaseImageVectorSearchService;
 import com.bytedesk.ai.service.SearchResultWithSources;
+import com.bytedesk.core.message.content.RobotContent;
 import com.bytedesk.core.utils.JsonResult;
 
 import lombok.Data;
@@ -36,6 +39,8 @@ public class KbaseSearchTestController {
     private final KbaseSearchHelper knowledgeBaseSearchHelper;
 
     private final RobotRestService robotRestService;
+
+    private final KbaseImageVectorSearchService imageVectorSearchService;
 
     /**
      * 管理后台用于“对话测试”场景的知识库搜索调试接口。
@@ -64,6 +69,43 @@ public class KbaseSearchTestController {
         } catch (Exception ex) {
             log.error("kb testSearch failed, query={}, robotUid={}, kbUid={}, err={}",
                     request.getQuery(), request.getRobotUid(), request.getKbUid(), ex.getMessage(), ex);
+            return ResponseEntity.ok(JsonResult.error(ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/testImageSearch")
+    @PreAuthorize(EmbeddingSettingsPermissions.HAS_EMBEDDING_SETTINGS_UPDATE)
+    public ResponseEntity<?> testImageSearch(@RequestBody ImageSearchTestRequest request) {
+        if (request == null || !StringUtils.hasText(request.getKbUid())) {
+            return ResponseEntity.ok(JsonResult.error("kbUid is required"));
+        }
+        boolean hasTextQuery = StringUtils.hasText(request.getQuery());
+        boolean hasImageQuery = StringUtils.hasText(request.getUploadUid());
+        if (hasTextQuery == hasImageQuery) {
+            return ResponseEntity.ok(JsonResult.error("provide exactly one of query or uploadUid"));
+        }
+        try {
+            var results = hasImageQuery
+                    ? imageVectorSearchService.testSearchImage(request.getUploadUid(), request.getKbUid(),
+                            request.getTopK() != null ? request.getTopK() : 5, request.getLanguage())
+                    : imageVectorSearchService.testSearchText(request.getQuery(), request.getKbUid(),
+                            request.getTopK() != null ? request.getTopK() : 5, request.getLanguage());
+            var sources = results.stream().map(result -> RobotContent.SourceReference.builder()
+                    .sourceType(RobotContent.SourceTypeEnum.IMAGE)
+                    .sourceUid(result.uploadUid())
+                    .sourceName(result.sourceName())
+                    .fileName(result.fileName())
+                    .fileUrl(result.fileUrl())
+                    .fileUid(result.fileUid())
+                    .language(result.language())
+                    .searchChannel(RobotSearchTypeEnum.VECTOR.name())
+                    .score(result.score())
+                    .highlighted(false)
+                    .build()).toList();
+            return ResponseEntity.ok(JsonResult.success(sources));
+        } catch (RuntimeException ex) {
+            log.warn("Image search test failed: kbUid={}, errorType={}",
+                    request.getKbUid(), ex.getClass().getSimpleName());
             return ResponseEntity.ok(JsonResult.error(ex.getMessage()));
         }
     }
@@ -160,5 +202,14 @@ public class KbaseSearchTestController {
 
         /** 可选：覆盖 RobotLlm.topP */
         private Double topP;
+    }
+
+    @Data
+    public static class ImageSearchTestRequest {
+        private String kbUid;
+        private String query;
+        private String uploadUid;
+        private Integer topK;
+        private String language;
     }
 }

@@ -3,7 +3,7 @@
 百炼 DashScope 原生向量接口：文本向量、批量向量（异步）、多模态向量（文本 / 图像 / 视频）。
 
 - 官方文档：<https://docs.bailian.console.aliyun.com/zh/model-studio/text-embedding-synchronous-api>、<https://docs.bailian.console.aliyun.com/zh/model-studio/text-embedding-batch-api>、<https://docs.bailian.console.aliyun.com/zh/model-studio/multimodal-embedding-api-reference>
-- 规划文档：`docs/plans/2026-12-02-aliyun-bailian-rest-api-expansion-plan.md`（E1 / E3 / E4）
+- 规划文档：`docs/plans/done/2026-12-02-aliyun-bailian-rest-api-expansion-plan.md`（E1 / E3 / E4）
 
 ## 类
 

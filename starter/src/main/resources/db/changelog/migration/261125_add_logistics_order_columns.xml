@@ -17,26 +17,135 @@
     -->
 
     <changeSet id="261125-10-logistics-order-columns" author="copilot">
-        <preConditions onFail="MARK_RAN">
-            <tableExists tableName="bytedesk_core_logistics"/>
-            <not>
-                <columnExists tableName="bytedesk_core_logistics" columnName="order_uid"/>
-            </not>
+        <validCheckSum>9:af9f6b08deabd9f361752c44b4b1e323</validCheckSum>
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_core_logistics"/>
+                <not><columnExists tableName="bytedesk_core_logistics" columnName="order_uid"/></not>
+            </and>
         </preConditions>
         <addColumn tableName="bytedesk_core_logistics">
             <column name="order_uid" type="java.sql.Types.VARCHAR(128)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261125-11-logistics-visitor-uid-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_core_logistics"/>
+                <not><columnExists tableName="bytedesk_core_logistics" columnName="visitor_uid"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_core_logistics">
             <column name="visitor_uid" type="java.sql.Types.VARCHAR(128)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261125-12-logistics-shop-uid-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_core_logistics"/>
+                <not><columnExists tableName="bytedesk_core_logistics" columnName="shop_uid"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_core_logistics">
             <column name="shop_uid" type="java.sql.Types.VARCHAR(128)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261125-13-logistics-carrier-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_core_logistics"/>
+                <not><columnExists tableName="bytedesk_core_logistics" columnName="carrier"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_core_logistics">
             <column name="carrier" type="java.sql.Types.VARCHAR(64)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261125-14-logistics-tracking-no-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_core_logistics"/>
+                <not><columnExists tableName="bytedesk_core_logistics" columnName="tracking_no"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_core_logistics">
             <column name="tracking_no" type="java.sql.Types.VARCHAR(128)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261125-15-logistics-status-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_core_logistics"/>
+                <not><columnExists tableName="bytedesk_core_logistics" columnName="logistics_status"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_core_logistics">
             <column name="logistics_status" type="java.sql.Types.VARCHAR(64)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261125-16-logistics-status-text-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_core_logistics"/>
+                <not><columnExists tableName="bytedesk_core_logistics" columnName="logistics_status_text"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_core_logistics">
             <column name="logistics_status_text" type="java.sql.Types.VARCHAR(128)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261125-17-logistics-events-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_core_logistics"/>
+                <not><columnExists tableName="bytedesk_core_logistics" columnName="logistics_events"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_core_logistics">
             <column name="logistics_events" type="clob"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261125-18-logistics-estimated-delivery-time-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_core_logistics"/>
+                <not><columnExists tableName="bytedesk_core_logistics" columnName="estimated_delivery_time"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_core_logistics">
             <column name="estimated_delivery_time" type="java.sql.Types.VARCHAR(64)"/>
         </addColumn>
+    </changeSet>
+
+    <changeSet id="261125-19-logistics-order-index" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_core_logistics"/>
+                <columnExists tableName="bytedesk_core_logistics" columnName="order_uid"/>
+                <not><indexExists tableName="bytedesk_core_logistics" indexName="idx_logistics_order"/></not>
+            </and>
+        </preConditions>
         <createIndex indexName="idx_logistics_order" tableName="bytedesk_core_logistics">
             <column name="order_uid"/>
         </createIndex>
+    </changeSet>
+
+    <changeSet id="261125-20-logistics-visitor-index" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_core_logistics"/>
+                <columnExists tableName="bytedesk_core_logistics" columnName="visitor_uid"/>
+                <not><indexExists tableName="bytedesk_core_logistics" indexName="idx_logistics_visitor"/></not>
+            </and>
+        </preConditions>
         <createIndex indexName="idx_logistics_visitor" tableName="bytedesk_core_logistics">
             <column name="visitor_uid"/>
         </createIndex>

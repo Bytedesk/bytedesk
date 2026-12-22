@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -105,6 +106,8 @@ class KbaseImageVectorIndexServiceTest {
         when(imageReader.read("up-1", "kb-1")).thenReturn(new AuthorizedImage(png(), MimeTypeUtils.parseMimeType("image/png"), "abc:123"));
         store = storeEmulatingQueryEmbeddingSearch();
         when(storeResolver.buildMultimodalVectorStore(any(), any())).thenReturn(store);
+        when(taskService.markSuccess(eq("t"), anyString(), eq(DIMENSIONS), anyString(), anyString()))
+                .thenReturn(true);
         server.enqueue(vector("[0.1,0.2,0.3]"));
 
         EmbeddingSettingsEntity settings = settings("volcengine", server.url("/api/v3").toString());
@@ -112,7 +115,7 @@ class KbaseImageVectorIndexServiceTest {
         Outcome outcome = service.index("t", settings);
 
         assertEquals(Outcome.INDEXED, outcome);
-        verify(taskService).markSuccess(eq("t"), anyString(), eq(DIMENSIONS));
+        verify(taskService).markSuccess(eq("t"), anyString(), eq(DIMENSIONS), eq("abc:123"), eq("image/png"));
         String docId = KbaseImageVectorIndexService.docId(task, new VectorSpaceId("volcengine", MODEL, DIMENSIONS, "ark-multimodal-v1"));
         assertTrue(docId.startsWith("image_up-1_"));
         // upsert 路径不调上游做文本 embed：MockWebServer 只收到 1 次图片请求
@@ -134,6 +137,26 @@ class KbaseImageVectorIndexServiceTest {
         assertEquals(spaceTag, metadata.get("spaceTag"));
         assertEquals("abc:123", metadata.get("contentVersion"));
         assertEquals("image/png", metadata.get("mimeType"));
+    }
+
+    @Test
+    void removesVectorWhenTaskWasCancelledDuringIndexing() throws Exception {
+        String spaceTag = "volcengine|" + MODEL + "|" + DIMENSIONS + "|ark-multimodal-v1";
+        task = task(spaceTag, ImageVectorStatusEnum.NEW);
+        stubLookups();
+        when(taskService.claimForProcessing("t")).thenReturn(Optional.of(task));
+        when(imageReader.read("up-1", "kb-1")).thenReturn(new AuthorizedImage(png(),
+                MimeTypeUtils.parseMimeType("image/png"), "abc:123"));
+        store = storeEmulatingQueryEmbeddingSearch();
+        when(storeResolver.buildMultimodalVectorStore(any(), any())).thenReturn(store);
+        when(taskService.markSuccess(eq("t"), anyString(), eq(DIMENSIONS), anyString(), anyString()))
+                .thenReturn(false);
+        server.enqueue(vector("[0.1,0.2,0.3]"));
+
+        Outcome outcome = service.index("t", settings("volcengine", server.url("/api/v3").toString()));
+
+        assertEquals(Outcome.SKIPPED, outcome);
+        verify(store).delete(anyList());
     }
 
     @Test
@@ -254,7 +277,8 @@ class KbaseImageVectorIndexServiceTest {
     private VectorStore storeEmulatingQueryEmbeddingSearch() {
         VectorStore mockStore = mock(VectorStore.class);
         org.mockito.Mockito.doAnswer(invocation -> {
-            upserted = ((List<org.springframework.ai.vectorstore.EmbeddedDocument>) invocation.getArgument(0)).get(0);
+            List<?> documents = invocation.getArgument(0, List.class);
+            upserted = (org.springframework.ai.vectorstore.EmbeddedDocument) documents.get(0);
             return null;
         }).when(mockStore).upsert(any());
         when(mockStore.similaritySearch(any(float[].class), any())).thenAnswer(invocation -> {

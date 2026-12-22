@@ -58,4 +58,6 @@ public class EmbeddingSettingsRequest extends BaseRequest {
     private Boolean defaultSettings;
 
     private Boolean enabled;
+
+    private Boolean multimodalActive;
 }

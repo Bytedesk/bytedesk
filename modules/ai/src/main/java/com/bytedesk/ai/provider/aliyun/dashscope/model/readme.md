@@ -3,7 +3,7 @@
 百炼模型列表、限流（QPM / TPM）与业务空间模型授权。
 
 - 官方文档：<https://help.aliyun.com/zh/model-studio/getting-started/models>
-- 规划文档：`docs/plans/2026-12-02-aliyun-bailian-rest-api-expansion-plan.md`（E14–E18）
+- 规划文档：`docs/plans/done/2026-12-02-aliyun-bailian-rest-api-expansion-plan.md`（E14–E18）
 
 ## 类
 

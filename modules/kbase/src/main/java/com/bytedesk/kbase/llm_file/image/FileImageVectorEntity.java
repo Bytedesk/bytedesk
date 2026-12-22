@@ -12,6 +12,8 @@ package com.bytedesk.kbase.llm_file.image;
 
 import java.time.ZonedDateTime;
 
+import org.jspecify.annotations.Nullable;
+
 import com.bytedesk.core.base.BaseEntity;
 import com.bytedesk.core.constant.TypeConsts;
 import com.bytedesk.core.utils.BdDateUtils;
@@ -61,6 +63,7 @@ public class FileImageVectorEntity extends BaseEntity {
     private String kbUid;
 
     /** 对应的文件记录（OCR 与向量复用同一文件记录时的关联）。 */
+    @Nullable
     @Column(name = "file_uid", length = 64)
     private String fileUid;
 
@@ -69,14 +72,17 @@ public class FileImageVectorEntity extends BaseEntity {
     private String spaceTag;
 
     /** 图片内容版本（例如存储对象的 size+lastModified 或内容哈希），用于识别文件替换。 */
+    @Nullable
     @Column(name = "content_version", length = 128)
     private String contentVersion;
 
     /** 经校验的真实图片 MIME（由内容探测，不信任扩展名）。 */
+    @Nullable
     @Column(name = "mime_type", length = 64)
     private String mimeType;
 
-    /** 写入向量库后的稳定文档 ID（一次入库对应一个稳定 ID，更新走 upsert）。 */
+    /** 写入向量库后的稳定文档 ID（一次入库对应一个稳定 ID，更新走 upsert）；成功前为 null。 */
+    @Nullable
     @Column(name = "doc_id", length = 128)
     private String docId;
 

@@ -72,14 +72,44 @@
     </changeSet>
 
     <changeSet id="261031-5-add-run-config-snapshot-columns" author="copilot">
-        <preConditions onFail="MARK_RAN">
-            <not>
-                <columnExists tableName="bytedesk_ai_assistant_run" columnName="config_uid"/>
-            </not>
+        <validCheckSum>9:d30640bb655bc059fe69c8a3a1e57134</validCheckSum>
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_ai_assistant_run"/>
+                <not>
+                    <columnExists tableName="bytedesk_ai_assistant_run" columnName="config_uid"/>
+                </not>
+            </and>
         </preConditions>
         <addColumn tableName="bytedesk_ai_assistant_run">
             <column name="config_uid" type="VARCHAR(64)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261031-6-add-run-config-revision-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_ai_assistant_run"/>
+                <not>
+                    <columnExists tableName="bytedesk_ai_assistant_run" columnName="config_revision"/>
+                </not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_ai_assistant_run">
             <column name="config_revision" type="INT"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261031-7-add-run-config-snapshot-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_ai_assistant_run"/>
+                <not>
+                    <columnExists tableName="bytedesk_ai_assistant_run" columnName="config_snapshot"/>
+                </not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_ai_assistant_run">
             <column name="config_snapshot" type="clob"/>
         </addColumn>
     </changeSet>

@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.2.0</version>
+        <version>4.2.1</version>
     </parent>
 
     <groupId>com.bytedesk</groupId>
@@ -40,7 +40,7 @@
         <spring-retry.version>2.0.13</spring-retry.version>
         <!-- Fixes the server-initiated WebSocket close-handshake regression in 4.2.19. -->
         <netty.version>4.2.20.Final</netty.version>
-        <spring-ai.version>2.1.0</spring-ai.version>
+        <spring-ai.version>2.1.1</spring-ai.version>
         <dashscope-sdk-java.version>2.23.7</dashscope-sdk-java.version>
         <jspecify.version>1.0.0</jspecify.version>
         <!-- <agentscope.version>2.0.0</agentscope.version> -->

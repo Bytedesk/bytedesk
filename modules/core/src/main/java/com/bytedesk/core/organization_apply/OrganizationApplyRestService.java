@@ -43,7 +43,6 @@ import com.bytedesk.core.rbac.organization.OrganizationRepository;
 import com.bytedesk.core.rbac.user.UserEntity;
 import com.bytedesk.core.rbac.user.UserRepository;
 import com.bytedesk.core.rbac.user.UserResponseContact;
-import com.bytedesk.core.rbac.user.UserService;
 import com.bytedesk.core.uid.UidUtils;
 
 import jakarta.persistence.criteria.Predicate;
@@ -66,8 +65,6 @@ public class OrganizationApplyRestService extends BaseRestServiceWithExport<Orga
     private final AuthService authService;
 
     private final UserRepository userRepository;
-
-    private final UserService userService;
 
     private final MemberRestService memberRestService;
 

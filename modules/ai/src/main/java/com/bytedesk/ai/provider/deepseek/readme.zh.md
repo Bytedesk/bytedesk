@@ -8,7 +8,7 @@ Bytedesk 的 DeepSeek 集成。`com.bytedesk.ai.provider.deepseek` 下并存两�
 > 不要在这里引入 z-ai-sdk 或任何 SDK 模型。`spring-ai-deepseek` 只暴露 chat；Files / Tools / TTS / ASR 必须保持直连 HTTP。
 
 - 官方文档：<https://api-docs.deepseek.com/zh-cn/>
-- 规划文档：[`docs/plans/2026-12-02-deepseek-provider-rest-api-plan.md`](../../../../../../../docs/plans/2026-12-02-deepseek-provider-rest-api-plan.md)
+- 规划文档：[`docs/plans/done/2026-12-02-deepseek-provider-rest-api-plan.md`](../../../../../../../docs/plans/done/2026-12-02-deepseek-provider-rest-api-plan.md)
 - 机器人对话工具调用：[DeepSeek 机器人工具调用链](robot-tools.zh.md)
 
 ## 共用基础设施（根包）

@@ -14,9 +14,15 @@
 package com.bytedesk.ai.embedding_settings;
 
 import java.util.Optional;
+import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import jakarta.persistence.LockModeType;
 
 public interface EmbeddingSettingsRepository extends JpaRepository<EmbeddingSettingsEntity, Long>, JpaSpecificationExecutor<EmbeddingSettingsEntity> {
 
@@ -31,6 +37,15 @@ public interface EmbeddingSettingsRepository extends JpaRepository<EmbeddingSett
     Optional<EmbeddingSettingsEntity> findFirstByLevelAndTypeAndDefaultSettingsTrueAndEnabledTrueAndDeletedFalse(String level, String type);
 
     Optional<EmbeddingSettingsEntity> findFirstByOrgUidAndTypeAndDefaultSettingsTrueAndEnabledTrueAndDeletedFalse(String orgUid, String type);
+
+    Optional<EmbeddingSettingsEntity> findFirstByLevelAndTypeAndEmbeddingModeAndMultimodalActiveTrueAndEnabledTrueAndDeletedFalse(
+            String level, String type, String embeddingMode);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from EmbeddingSettingsEntity e where e.level = :level and e.type = :type "
+            + "and e.embeddingMode = :embeddingMode and e.deleted = false")
+    List<EmbeddingSettingsEntity> lockMultimodalSettings(@Param("level") String level,
+            @Param("type") String type, @Param("embeddingMode") String embeddingMode);
 
     // Boolean existsByPlatform(String platform);
 }

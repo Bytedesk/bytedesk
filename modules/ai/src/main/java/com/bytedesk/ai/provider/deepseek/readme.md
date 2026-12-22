@@ -8,7 +8,7 @@ DeepSeek integration for Bytedesk. Two layers live side by side under `com.byted
 > Do not introduce the z-ai-sdk / any SDK model here. `spring-ai-deepseek` only exposes chat; Files, Tools, TTS and ASR must stay on direct HTTP.
 
 - Official docs: <https://api-docs.deepseek.com/zh-cn/>
-- Plan: [`docs/plans/2026-12-02-deepseek-provider-rest-api-plan.md`](../../../../../../../docs/plans/2026-12-02-deepseek-provider-rest-api-plan.md)
+- Plan: [`docs/plans/done/2026-12-02-deepseek-provider-rest-api-plan.md`](../../../../../../../docs/plans/done/2026-12-02-deepseek-provider-rest-api-plan.md)
 
 ## Shared infrastructure (root package)
 

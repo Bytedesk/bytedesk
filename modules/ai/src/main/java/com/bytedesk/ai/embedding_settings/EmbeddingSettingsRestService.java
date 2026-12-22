@@ -14,6 +14,7 @@
 package com.bytedesk.ai.embedding_settings;
 
 import java.util.Optional;
+import java.util.List;
 import java.util.Objects;
 import java.util.Locale;
 
@@ -104,7 +105,12 @@ public class EmbeddingSettingsRestService extends BaseRestServiceWithExport<Embe
                 entity.getEmbeddingMode(), entity.getProvider(), entity.getType());
         if (mode == EmbeddingModeEnum.MULTIMODAL && Boolean.TRUE.equals(entity.getDefaultSettings())) {
             throw new IllegalArgumentException(
-                    "Multimodal settings cannot be activated until versioned index rebuild and validation are available");
+                    "Multimodal settings cannot be used as the text default; use multimodal activation instead");
+        }
+        if (Boolean.TRUE.equals(entity.getMultimodalActive())
+                && (mode != EmbeddingModeEnum.MULTIMODAL || !Boolean.TRUE.equals(entity.getEnabled())
+                        || entity.isDeleted())) {
+            throw new IllegalArgumentException("Only enabled multimodal settings can be activated");
         }
     }
 
@@ -195,6 +201,7 @@ public class EmbeddingSettingsRestService extends BaseRestServiceWithExport<Embe
         if (!StringUtils.hasText(request.getUid())) {
             entity.setUid(uidUtils.getUid());
         }
+        entity.setMultimodalActive(false);
         validateModeActivation(entity);
         clearOtherDefaultsIfNeeded(entity);
         // 
@@ -220,6 +227,12 @@ public class EmbeddingSettingsRestService extends BaseRestServiceWithExport<Embe
             }
             
             String existingApiKey = entity.getApiKey();
+            boolean wasMultimodalActive = Boolean.TRUE.equals(entity.getMultimodalActive());
+            String previousMode = entity.getEmbeddingMode();
+            String previousProvider = entity.getProvider();
+            String previousModel = entity.getModel();
+            Integer previousDimensions = entity.getDimensions();
+            String previousIndexName = entity.getVectorStoreIndexName();
             if (!StringUtils.hasText(request.getEmbeddingMode())) {
                 request.setEmbeddingMode(entity.getEmbeddingMode());
             }
@@ -228,19 +241,71 @@ public class EmbeddingSettingsRestService extends BaseRestServiceWithExport<Embe
                 request.setApiKey(existingApiKey);
             }
             modelMapper.map(request, entity);
+            entity.setMultimodalActive(wasMultimodalActive);
             validateModeActivation(entity);
+            if (wasMultimodalActive && (!Objects.equals(previousMode, entity.getEmbeddingMode())
+                    || !Objects.equals(previousProvider, entity.getProvider())
+                    || !Objects.equals(previousModel, entity.getModel())
+                    || !Objects.equals(previousDimensions, entity.getDimensions())
+                    || !Objects.equals(previousIndexName, entity.getVectorStoreIndexName()))) {
+                throw new IllegalArgumentException(
+                        "Deactivate multimodal settings before changing its vector-space configuration");
+            }
             clearOtherDefaultsIfNeeded(entity);
             //
             EmbeddingSettingsEntity savedEntity = save(entity);
             if (savedEntity == null) {
                 throw new RuntimeException(I18Consts.I18N_UPDATE_FAILED);
             }
+
             triggerReindexIfNeeded(previousEffectiveSnapshot, savedEntity);
             return convertToResponse(savedEntity);
         }
         else {
             throw new RuntimeException(I18Consts.I18N_RESOURCE_NOT_FOUND);
         }
+    }
+
+    @Transactional
+    public EmbeddingSettingsResponse setMultimodalActive(String uid, boolean active) {
+        requireSuperUser(false);
+        List<EmbeddingSettingsEntity> settings = embedding_settingsRepository.lockMultimodalSettings(
+                LevelEnum.PLATFORM.name(), EmbeddingSettingsTypeEnum.KBASE.name(), EmbeddingModeEnum.MULTIMODAL.name());
+        EmbeddingSettingsEntity target = settings.stream()
+                .filter(entity -> uid.equals(entity.getUid()))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Multimodal embedding settings were not found"));
+
+        if (active) {
+            if (!Boolean.TRUE.equals(target.getEnabled()) || target.isDeleted()) {
+                throw new IllegalArgumentException("Only enabled multimodal settings can be activated");
+            }
+            String textIndex = findDefaultByLevelAndType(LevelEnum.PLATFORM.name(), EmbeddingSettingsTypeEnum.KBASE.name())
+                    .filter(entity -> EmbeddingModeEnum.fromSettings(
+                            entity.getEmbeddingMode(), entity.getProvider(), entity.getType()) == EmbeddingModeEnum.TEXT)
+                    .map(entity -> entity.getVectorStoreIndexName())
+                    .orElse(null);
+            if (StringUtils.hasText(textIndex)
+                    && textIndex.equalsIgnoreCase(target.getVectorStoreIndexName())) {
+                throw new IllegalArgumentException(
+                        "Multimodal settings must use an index separate from the active text embedding index");
+            }
+        }
+
+        settings.forEach(entity -> entity.setMultimodalActive(active && entity.getUid().equals(uid)));
+        List<EmbeddingSettingsEntity> saved = embedding_settingsRepository.saveAll(settings);
+        return saved.stream()
+                .filter(entity -> uid.equals(entity.getUid()))
+                .findFirst()
+                .map(this::convertToResponse)
+                .orElseThrow(() -> new IllegalStateException("Multimodal activation update failed"));
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<EmbeddingSettingsEntity> findActiveMultimodalSettings() {
+        return embedding_settingsRepository.findFirstByLevelAndTypeAndEmbeddingModeAndMultimodalActiveTrueAndEnabledTrueAndDeletedFalse(
+                LevelEnum.PLATFORM.name(), EmbeddingSettingsTypeEnum.KBASE.name(),
+                EmbeddingModeEnum.MULTIMODAL.name());
     }
 
     @Override
@@ -269,6 +334,7 @@ public class EmbeddingSettingsRestService extends BaseRestServiceWithExport<Embe
                 latestEntity.setVectorStoreDimensions(entity.getVectorStoreDimensions());
                 latestEntity.setDefaultSettings(entity.getDefaultSettings());
                 latestEntity.setEnabled(entity.getEnabled());
+                latestEntity.setMultimodalActive(entity.getMultimodalActive());
                 return embedding_settingsRepository.save(latestEntity);
             }
         } catch (Exception ex) {
@@ -292,6 +358,7 @@ public class EmbeddingSettingsRestService extends BaseRestServiceWithExport<Embe
             }
             
             entity.setDeleted(true);
+            entity.setMultimodalActive(false);
             save(entity);
         }
         else {

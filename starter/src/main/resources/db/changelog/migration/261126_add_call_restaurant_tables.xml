@@ -245,14 +245,37 @@
     </changeSet>
 
     <changeSet id="261126-90-extension-settings-restaurant-columns" author="copilot">
-        <preConditions onFail="MARK_RAN">
-            <tableExists tableName="bytedesk_call_extension_settings"/>
-            <not><columnExists tableName="bytedesk_call_extension_settings" columnName="business_scene"/></not>
+        <validCheckSum>9:4af53e527c0954c327296b793d46e897</validCheckSum>
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_extension_settings"/>
+                <not><columnExists tableName="bytedesk_call_extension_settings" columnName="business_scene"/></not>
+            </and>
         </preConditions>
         <addColumn tableName="bytedesk_call_extension_settings">
             <column name="business_scene" type="java.sql.Types.VARCHAR(32)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261126-91-extension-settings-restaurant-uid-column" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_extension_settings"/>
+                <not><columnExists tableName="bytedesk_call_extension_settings" columnName="restaurant_uid"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_call_extension_settings">
             <column name="restaurant_uid" type="java.sql.Types.VARCHAR(64)"/>
         </addColumn>
+    </changeSet>
+
+    <changeSet id="261126-92-backfill-extension-settings-business-scene" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_call_extension_settings"/>
+                <columnExists tableName="bytedesk_call_extension_settings" columnName="business_scene"/>
+            </and>
+        </preConditions>
         <update tableName="bytedesk_call_extension_settings">
             <column name="business_scene" value="GENERAL"/>
             <where>business_scene IS NULL</where>

@@ -142,6 +142,16 @@ public class EmbeddingSettingsRestController extends BaseRestController<Embeddin
         return ResponseEntity.ok(JsonResult.error(result.getMessage()));
     }
 
-    
-    
+    @ActionAnnotation(title = I18Consts.I18N_EMBEDDING_SETTINGS, action = "activate", description = "activate multimodal embedding settings")
+    @Operation(summary = "Activate Multimodal Embedding Settings")
+    @PreAuthorize(EmbeddingSettingsPermissions.HAS_EMBEDDING_SETTINGS_UPDATE)
+    @PostMapping("/activate")
+    public ResponseEntity<?> setMultimodalActive(@RequestBody EmbeddingSettingsRequest request) {
+        if (request == null || request.getUid() == null || request.getMultimodalActive() == null) {
+            return ResponseEntity.ok(JsonResult.error("uid and multimodalActive are required"));
+        }
+        return ResponseEntity.ok(JsonResult.success(embeddingSettingsRestService
+                .setMultimodalActive(request.getUid(), request.getMultimodalActive())));
+    }
+
 }

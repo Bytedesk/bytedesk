@@ -96,4 +96,12 @@ public class EmbeddingSettingsEntity extends BaseEntity {
     @Column(name = "is_enabled")
     private Boolean enabled = true;
 
+    /**
+     * 多模态配置的生效标记（规划 §4.1 最小激活门控）。与 {@code defaultSettings} 独立：
+     * TEXT 默认配置服务文本检索，激活的 MULTIMODAL 配置服务图片向量写入与检索；同一时刻最多一条激活。
+     */
+    @Builder.Default
+    @Column(name = "is_multimodal_active", nullable = false)
+    private Boolean multimodalActive = false;
+
 }

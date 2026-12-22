@@ -280,6 +280,11 @@
                 <div class="button-title"><@t key="default.workflow.title">工作流</@t></div>
                 <div class="button-description"><@t key="default.workflow.desc">流程编排与自动化</@t></div>
             </a>
+            <a href="/datascreen" target="_blank" class="button">
+                <i class="fas fa-tv"></i>
+                <div class="button-title"><@t key="default.datascreen.title">工单数据大屏</@t></div>
+                <div class="button-description"><@t key="default.datascreen.desc">工单运营数据可视化</@t></div>
+            </a>
             <#if callFreeswitchEnabled?? && callFreeswitchEnabled>
             <a href="/calladmin" target="_blank" class="button">
                 <i class="fas fa-phone-volume"></i>

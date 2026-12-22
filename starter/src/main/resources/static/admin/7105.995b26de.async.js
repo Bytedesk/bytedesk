@@ -1,0 +1,1 @@
+"use strict";(self.webpackChunkadmin=self.webpackChunkadmin||[]).push([[7105],{7105:function(t,e,n){n.d(e,{submitFeedback:function(){return i}});var u=n(80805);function i(t){return(0,u.A)({url:"/visitor/api/feedback/submit",method:"post",data:t})}}}]);

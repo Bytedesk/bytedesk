@@ -21,6 +21,7 @@ import org.asteriskjava.fastagi.AgiScript;
 import org.asteriskjava.fastagi.DefaultAgiServer;
 import org.asteriskjava.fastagi.MappingStrategy;
 
+import com.bytedesk.call.pbx.asterisk.AsteriskChannelRegistry;
 import com.bytedesk.call.pbx.asterisk.CallAsteriskProperties;
 
 import jakarta.annotation.PostConstruct;
@@ -41,11 +42,14 @@ public class AsteriskAgiServer {
 
     private final CallAsteriskProperties properties;
     private final AgiInboundHandler inboundHandler;
+    private final AsteriskChannelRegistry registry;
     private DefaultAgiServer server;
 
-    public AsteriskAgiServer(CallAsteriskProperties properties, AgiInboundHandler inboundHandler) {
+    public AsteriskAgiServer(CallAsteriskProperties properties, AgiInboundHandler inboundHandler,
+            AsteriskChannelRegistry registry) {
         this.properties = properties;
         this.inboundHandler = inboundHandler;
+        this.registry = registry;
     }
 
     @PostConstruct
@@ -128,6 +132,12 @@ public class AsteriskAgiServer {
                     .context(request.getContext())
                     .trunk(request.getParameter("trunk"))
                     .build();
+            // Authoritative id→name binding straight from the PBX: the ACD addresses this leg by
+            // Uniqueid and the adapter needs the name for AMI actions. Do not rely on the
+            // NewChannel event having arrived before the AGI session (reconnect/replay gaps).
+            if (registry != null) {
+                registry.remember(call.getUniqueId(), call.getChannel());
+            }
             AgiInboundHandler.Outcome outcome;
             try {
                 outcome = inboundHandler.handle(call);

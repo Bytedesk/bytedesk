@@ -156,13 +156,38 @@
     </changeSet>
 
     <changeSet id="261118-54-add-disk-file-md5-columns" author="copilot">
-        <preConditions onFail="MARK_RAN">
-            <not><columnExists tableName="bytedesk_disk_file" columnName="content_md5"/></not>
+        <validCheckSum>9:5aea72b389d4766c8d7bbc5b272386ca</validCheckSum>
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_disk_file"/>
+                <not><columnExists tableName="bytedesk_disk_file" columnName="content_md5"/></not>
+            </and>
         </preConditions>
         <addColumn tableName="bytedesk_disk_file">
             <column name="content_md5" type="VARCHAR(64)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="261118-55-add-disk-file-last-access-at" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_disk_file"/>
+                <not><columnExists tableName="bytedesk_disk_file" columnName="last_access_at"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="bytedesk_disk_file">
             <column name="last_access_at" type="timestamp"/>
         </addColumn>
+    </changeSet>
+
+    <changeSet id="261118-56-add-disk-file-md5-index" author="copilot">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <and>
+                <tableExists tableName="bytedesk_disk_file"/>
+                <columnExists tableName="bytedesk_disk_file" columnName="content_md5"/>
+                <not><indexExists tableName="bytedesk_disk_file" indexName="idx_disk_file_md5"/></not>
+            </and>
+        </preConditions>
         <createIndex indexName="idx_disk_file_md5" tableName="bytedesk_disk_file">
             <column name="content_md5"/>
         </createIndex>

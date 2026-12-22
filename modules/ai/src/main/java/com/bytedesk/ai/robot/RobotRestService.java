@@ -286,6 +286,8 @@ public class RobotRestService extends BaseRestServiceWithExport<RobotEntity, Rob
 
             // 回填 textProviderUid：保证新建机器人后即可直接对话，无需用户在抽屉里手动选择模型
             resolveTextProviderUid(llm, request.getOrgUid());
+            // 实时语音配置规范化：未提供时给默认值（enabled=false），避免嵌入对象整体为 null
+            llm.setRealtimeVoice(RobotRealtimeVoice.normalize(llm.getRealtimeVoice()));
             robot.setLlm(llm);
         } else {
             RobotLlm robotLlm = RobotLlm.builder().build();
@@ -358,6 +360,11 @@ public class RobotRestService extends BaseRestServiceWithExport<RobotEntity, Rob
             // 回填 textProviderUid：编辑保存时若 UID 缺失也尝试按 type 补全，避免历史数据对话失败
             RobotLlm requestLlm = request.getLlm();
             resolveTextProviderUid(requestLlm, robot.getOrgUid());
+            // 实时语音配置合并：旧客户端/其他编辑入口提交的 llm 不含 realtimeVoice（为 null）时保留已保存配置，
+            // 避免整体 setLlm 把新字段清空；显式关闭须传 realtimeVoice.enabled=false。
+            requestLlm.setRealtimeVoice(
+                    RobotRealtimeVoice.merge(robot.getLlm() != null ? robot.getLlm().getRealtimeVoice() : null,
+                            requestLlm.getRealtimeVoice()));
             robot.setLlm(requestLlm);
         }
         //

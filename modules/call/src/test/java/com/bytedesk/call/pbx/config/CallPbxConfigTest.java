@@ -12,6 +12,7 @@ import com.bytedesk.call.pbx.PbxChannelOperations;
 import com.bytedesk.call.pbx.PbxProviderEnum;
 import com.bytedesk.call.pbx.asterisk.AmiClient;
 import com.bytedesk.call.pbx.asterisk.AsteriskChannelOperations;
+import com.bytedesk.call.pbx.asterisk.AsteriskChannelRegistry;
 import com.bytedesk.call.pbx.asterisk.CallAsteriskProperties;
 import com.bytedesk.call.pbx.asterisk.agi.AgiInboundHandler;
 import com.bytedesk.call.pbx.asterisk.agi.AsteriskAgiServer;
@@ -110,8 +111,15 @@ class CallPbxConfigTest {
 
         @Bean
         @org.springframework.context.annotation.Conditional(AsteriskProviderCondition.class)
-        AsteriskChannelOperations asteriskChannelOperations(AmiClient amiClient, CallAsteriskProperties p) {
-            return new AsteriskChannelOperations(amiClient, p);
+        AsteriskChannelRegistry asteriskChannelRegistry() {
+            return new AsteriskChannelRegistry();
+        }
+
+        @Bean
+        @org.springframework.context.annotation.Conditional(AsteriskProviderCondition.class)
+        AsteriskChannelOperations asteriskChannelOperations(AmiClient amiClient, CallAsteriskProperties p,
+                AsteriskChannelRegistry registry) {
+            return new AsteriskChannelOperations(amiClient, p, registry);
         }
 
         @Bean
@@ -128,8 +136,8 @@ class CallPbxConfigTest {
 
         @Bean
         @org.springframework.context.annotation.Conditional(AsteriskProviderCondition.class)
-        AsteriskAgiServer asteriskAgiServer(CallAsteriskProperties p) {
-            return new AsteriskAgiServer(p, call -> AgiInboundHandler.Outcome.UNMAPPED) {
+        AsteriskAgiServer asteriskAgiServer(CallAsteriskProperties p, AsteriskChannelRegistry registry) {
+            return new AsteriskAgiServer(p, call -> AgiInboundHandler.Outcome.UNMAPPED, registry) {
                 @jakarta.annotation.PostConstruct
                 @Override
                 public void start() {

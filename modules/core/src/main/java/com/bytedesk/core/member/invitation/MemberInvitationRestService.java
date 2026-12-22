@@ -333,7 +333,7 @@ public class MemberInvitationRestService
             throw new MemberInvitationException(403, MemberInvitationException.CODE_EMAIL_MISMATCH,
                     I18Consts.I18N_MEMBER_INVITATION_EMAIL_MISMATCH);
         }
-        OrganizationEntity org = organizationRepository.findByUid(entity.getOrgUid())
+        organizationRepository.findByUid(entity.getOrgUid())
                 .filter(o -> !o.isDeleted() && !Boolean.FALSE.equals(o.getEnabled()))
                 .orElseThrow(() -> MemberInvitationException.invalidToken(I18Consts.I18N_MEMBER_INVITATION_INVALID));
         return entity;

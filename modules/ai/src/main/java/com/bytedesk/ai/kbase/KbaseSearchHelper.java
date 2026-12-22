@@ -12,6 +12,7 @@ import org.springframework.util.StringUtils;
 
 import com.bytedesk.ai.robot.RobotProtobuf;
 import com.bytedesk.ai.robot.enums.RobotSearchTypeEnum;
+import com.bytedesk.ai.kbase.image.KbaseImageVectorSearchService;
 import com.bytedesk.ai.service.SearchResultWithSources;
 import com.bytedesk.core.message.content.RobotContent;
 import com.bytedesk.core.utils.BdDateUtils;
@@ -86,7 +87,8 @@ public class KbaseSearchHelper {
             WebpageRestService webpageRestService,
             ArticleRestService articleRestService,
             ObjectProvider<FeishuDocVectorService> feishuDocVectorServiceProvider,
-            FeishuDocElasticService feishuDocElasticService) {
+            FeishuDocElasticService feishuDocElasticService,
+            ObjectProvider<KbaseImageVectorSearchService> imageVectorSearchServiceProvider) {
         this.faqElasticService = faqElasticService;
         this.textElasticService = textElasticService;
         this.chunkElasticService = chunkElasticService;
@@ -104,6 +106,7 @@ public class KbaseSearchHelper {
         this.articleRestService = articleRestService;
         this.feishuDocElasticService = feishuDocElasticService;
         this.feishuDocVectorService = feishuDocVectorServiceProvider.getIfAvailable();
+        this.imageVectorSearchService = imageVectorSearchServiceProvider.getIfAvailable();
     }
 
     private static final int DEFAULT_VECTOR_RECALL_LIMIT = 5;
@@ -134,6 +137,8 @@ public class KbaseSearchHelper {
     private final FeishuDocElasticService feishuDocElasticService;
 
     private final FeishuDocVectorService feishuDocVectorService;
+
+    private final KbaseImageVectorSearchService imageVectorSearchService;
 
     // 2. 知识库搜索相关方法
     public List<FaqProtobuf> searchKnowledgeBase(String query, RobotProtobuf robot) {
@@ -406,7 +411,6 @@ public class KbaseSearchHelper {
         boolean allowWebpage = allowAll || "WEBPAGE".equalsIgnoreCase(sourceTypeFilter);
         boolean allowArticle = allowAll || "ARTICLE".equalsIgnoreCase(sourceTypeFilter);
         boolean allowFeishu = allowAll || "FEISHU".equalsIgnoreCase(sourceTypeFilter);
-
         int recallLimit = DEFAULT_FULLTEXT_RECALL_LIMIT;
         try {
             Integer topK = (robot != null && robot.getLlm() != null) ? robot.getLlm().getTopK() : null;
@@ -605,6 +609,7 @@ public class KbaseSearchHelper {
         boolean allowWebpage = allowAll || "WEBPAGE".equalsIgnoreCase(sourceTypeFilter);
         boolean allowArticle = allowAll || "ARTICLE".equalsIgnoreCase(sourceTypeFilter);
         boolean allowFeishu = allowAll || "FEISHU".equalsIgnoreCase(sourceTypeFilter);
+        boolean allowImage = allowAll || "IMAGE".equalsIgnoreCase(sourceTypeFilter);
 
         // Vector 召回数量：默认 5；若配置了 topK，则至少取 topK；并设置上限防止过大查询
         int recallLimit = DEFAULT_VECTOR_RECALL_LIMIT;
@@ -792,6 +797,27 @@ public class KbaseSearchHelper {
                     }
                 } catch (Exception e) {
                     log.warn("FeishuDocVectorService search failed: {}", e.getMessage());
+                }
+            }
+
+            if (allowImage && imageVectorSearchService != null) {
+                String orgUid = robot != null ? robot.getOrgUid() : null;
+                List<KbaseImageVectorSearchService.ImageSearchResult> imageResults =
+                        imageVectorSearchService.searchText(query, kbUid, orgUid, recallLimit, language);
+                for (KbaseImageVectorSearchService.ImageSearchResult image : imageResults) {
+                    sourceReferences.add(RobotContent.SourceReference.builder()
+                            .sourceType(RobotContent.SourceTypeEnum.IMAGE)
+                            .sourceUid(image.uploadUid())
+                            .sourceName(image.sourceName())
+                            .fileName(image.fileName())
+                            .fileUrl(image.fileUrl())
+                            .fileUid(image.fileUid())
+                            .contentSummary("")
+                            .language(image.language())
+                            .searchChannel(RobotSearchTypeEnum.VECTOR.name())
+                            .score(image.score())
+                            .highlighted(false)
+                            .build());
                 }
             }
 

@@ -19,6 +19,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import com.bytedesk.call.pbx.PbxChannelOperations;
 import com.bytedesk.call.pbx.asterisk.AmiClient;
 import com.bytedesk.call.pbx.asterisk.AsteriskChannelOperations;
+import com.bytedesk.call.pbx.asterisk.AsteriskChannelRegistry;
 import com.bytedesk.call.pbx.asterisk.AsteriskEventMapper;
 import com.bytedesk.call.pbx.asterisk.AsteriskEventPublisher;
 import com.bytedesk.call.pbx.asterisk.CallAsteriskProperties;
@@ -38,8 +39,9 @@ import lombok.extern.slf4j.Slf4j;
 public class AsteriskPbxConfig {
 
     @Bean
-    public AsteriskEventMapper asteriskEventMapper() {
-        return new AsteriskEventMapper();
+    public AsteriskEventMapper asteriskEventMapper(AsteriskChannelRegistry registry) {
+        // The mapper feeds the registry; the adapter reads it to address channels by name.
+        return new AsteriskEventMapper(registry);
     }
 
     @Bean
@@ -56,19 +58,20 @@ public class AsteriskPbxConfig {
     }
 
     @Bean
-    public PbxChannelOperations asteriskChannelOperations(AmiClient amiClient, CallAsteriskProperties properties) {
-        return new AsteriskChannelOperations(amiClient, properties);
+    public PbxChannelOperations asteriskChannelOperations(AmiClient amiClient, CallAsteriskProperties properties,
+            AsteriskChannelRegistry registry) {
+        return new AsteriskChannelOperations(amiClient, properties, registry);
     }
 
     @Bean
     public AsteriskAgiServer asteriskAgiServer(CallAsteriskProperties properties,
-            ObjectProvider<AgiInboundHandler> inboundHandler) {
+            ObjectProvider<AgiInboundHandler> inboundHandler, AsteriskChannelRegistry registry) {
         AgiInboundHandler handler = inboundHandler.getIfAvailable();
         if (handler == null) {
             // modules/call alone has no ACD; every inbound call is rejected rather than parked.
             log.warn("No AgiInboundHandler bean: FastAGI will reject all inbound calls");
             handler = call -> AgiInboundHandler.Outcome.UNMAPPED;
         }
-        return new AsteriskAgiServer(properties, handler);
+        return new AsteriskAgiServer(properties, handler, registry);
     }
 }

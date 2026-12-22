@@ -28,6 +28,8 @@ public interface FileImageVectorRepository extends JpaRepository<FileImageVector
 
     List<FileImageVectorEntity> findByUploadUidAndDeletedFalse(String uploadUid);
 
+    List<FileImageVectorEntity> findByUploadUidAndKbUidAndDeletedFalse(String uploadUid, String kbUid);
+
     List<FileImageVectorEntity> findByKbUidAndDeletedFalse(String kbUid);
 
     List<FileImageVectorEntity> findByStatusAndDeletedFalse(String status);
@@ -44,4 +46,16 @@ public interface FileImageVectorRepository extends JpaRepository<FileImageVector
     int cancelActiveByUploadUid(@Param("uploadUid") String uploadUid,
             @Param("activeStatuses") Collection<String> activeStatuses,
             @Param("cancelled") String cancelled);
+
+    @Modifying
+    @Query("update FileImageVectorEntity v set v.status = :cancelled, v.updatedAt = CURRENT_TIMESTAMP "
+            + "where v.uploadUid = :uploadUid and v.kbUid = :kbUid and v.deleted = false "
+            + "and v.status <> :cancelled")
+    int cancelAllByUploadUidAndKbUid(@Param("uploadUid") String uploadUid, @Param("kbUid") String kbUid,
+            @Param("cancelled") String cancelled);
+
+    @Modifying
+    @Query("update FileImageVectorEntity v set v.status = :cancelled, v.updatedAt = CURRENT_TIMESTAMP "
+            + "where v.kbUid = :kbUid and v.deleted = false and v.status <> :cancelled")
+    int cancelAllByKbUid(@Param("kbUid") String kbUid, @Param("cancelled") String cancelled);
 }

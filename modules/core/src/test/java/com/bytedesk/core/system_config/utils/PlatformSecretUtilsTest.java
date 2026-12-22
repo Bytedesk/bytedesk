@@ -22,6 +22,12 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.jasypt.encryption.StringEncryptor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import jakarta.annotation.PostConstruct;
 
 /**
  * PlatformSecretUtils 延迟解析测试：
@@ -68,6 +74,76 @@ class PlatformSecretUtilsTest {
         assertEquals("plain", PlatformSecretUtils.encrypt("plain"));
         assertTrue(PlatformSecretUtils.isEncrypted("ENC(x)"));
         assertNull(PlatformSecretUtils.decrypt(null));
+    }
+
+    /**
+     * 线上复现（启动报 "StringEncryptor 未初始化，无法解密 ENC(...)"）：
+     * 若某个 bean 在 @PostConstruct 阶段解密，且它先于 PlatformSecretConfig 初始化，
+     * 此时静态解析器尚未安装，解密必然失败并返回原密文——与 jasyptStringEncryptor 是否已创建无关。
+     *
+     * 因此启动期的 DB 密文解密必须放到 SmartInitializingSingleton#afterSingletonsInstantiated，
+     * 该阶段在所有 @PostConstruct（含 PlatformSecretConfig.init）之后执行。
+     */
+    @Test
+    void postConstructDecryptFailsWhenConsumerInitializesBeforePlatformSecretConfig() {
+        PlatformSecretUtils.init(null);
+
+        new ApplicationContextRunner()
+                .withUserConfiguration(EarlyConsumer.class, EncryptorConfig.class, PlatformSecretConfig.class)
+                .run(context -> {
+                    // @PostConstruct 阶段：PlatformSecretConfig 尚未安装解析器，解密失败返回原值
+                    assertEquals("ENC(secret)", context.getBean(EarlyConsumer.class).getDecryptedAtPostConstruct());
+                    // afterSingletonsInstantiated 阶段：解析器已就绪，解密成功
+                    assertEquals("A:secret", context.getBean(EarlyConsumer.class).getDecryptedAfterSingletons());
+                });
+    }
+
+    @Test
+    void fallsBackToPlaintextWhenNoEncryptorDefinitionExists() {
+        PlatformSecretUtils.init(null);
+
+        new ApplicationContextRunner()
+                .withUserConfiguration(PlatformSecretConfig.class, EarlyConsumer.class)
+                .run(context -> {
+                    assertEquals("ENC(secret)", context.getBean(EarlyConsumer.class).getDecryptedAtPostConstruct());
+                    assertEquals("ENC(secret)", context.getBean(EarlyConsumer.class).getDecryptedAfterSingletons());
+                });
+    }
+
+    @Configuration
+    static class EncryptorConfig {
+        @Bean(name = "jasyptStringEncryptor")
+        StringEncryptor jasyptStringEncryptor() {
+            return new PrefixEncryptor("A");
+        }
+    }
+
+    /**
+     * 模拟 SystemConfigUploadApplier 这类需要在启动期解密 DB 覆盖值的 bean。
+     * 注册顺序放在 PlatformSecretConfig 之前，强制其先初始化。
+     */
+    @Configuration
+    static class EarlyConsumer implements SmartInitializingSingleton {
+        String decryptedAtPostConstruct;
+        String decryptedAfterSingletons;
+
+        @PostConstruct
+        void init() {
+            decryptedAtPostConstruct = PlatformSecretUtils.decrypt("ENC(secret)");
+        }
+
+        @Override
+        public void afterSingletonsInstantiated() {
+            decryptedAfterSingletons = PlatformSecretUtils.decrypt("ENC(secret)");
+        }
+
+        String getDecryptedAtPostConstruct() {
+            return decryptedAtPostConstruct;
+        }
+
+        String getDecryptedAfterSingletons() {
+            return decryptedAfterSingletons;
+        }
     }
 
     private static final class PrefixEncryptor implements StringEncryptor {

@@ -2,7 +2,7 @@
 
 百炼 DashScope 原生文件接口：持久文件的上传 / 列表 / 详情 / 删除，以及临时上传凭证。
 
-- 规划文档：`docs/plans/2026-12-02-aliyun-bailian-rest-api-expansion-plan.md`（E11 / E13）
+- 规划文档：`docs/plans/done/2026-12-02-aliyun-bailian-rest-api-expansion-plan.md`（E11 / E13）
 
 ## 类
 

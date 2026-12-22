@@ -3,7 +3,7 @@
 `com.bytedesk.ai.provider.aliyun` —— 阿里云百炼（DashScope）的通用 REST / WebSocket 代理层。按**协议**分包：DashScope 原生接口放 `dashscope/`，OpenAI 兼容接口（`/compatible-mode/v1`）放 `openai/`。
 
 - 官方文档：<https://docs.bailian.console.aliyun.com/zh/model-studio/>
-- 规划文档：[`docs/plans/2026-12-02-aliyun-bailian-rest-api-expansion-plan.md`](../../../../../../../../../../docs/plans/2026-12-02-aliyun-bailian-rest-api-expansion-plan.md)（向量 / 重排 / 翻译 / 文件 / 模型 / 账单）、[`2026-12-02-aliyun-bailian-intent-audio-video-plan.md`](../../../../../../../../../../docs/plans/2026-12-02-aliyun-bailian-intent-audio-video-plan.md)（意图 / 音视频）
+- 规划文档：[`docs/plans/done/2026-12-02-aliyun-bailian-rest-api-expansion-plan.md`](../../../../../../../../../../docs/plans/done/2026-12-02-aliyun-bailian-rest-api-expansion-plan.md)（向量 / 重排 / 翻译 / 文件 / 模型 / 账单）、[`2026-12-02-aliyun-bailian-intent-audio-video-plan.md`](../../../../../../../../../../docs/plans/2026-12-02-aliyun-bailian-intent-audio-video-plan.md)（意图 / 音视频）
 
 ## 目录
 

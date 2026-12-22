@@ -18,8 +18,11 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.ai.document.Document;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import com.bytedesk.core.rbac.user.UserProtobuf;
 import com.bytedesk.core.upload.UploadEntity;
@@ -30,6 +33,10 @@ import com.bytedesk.kbase.llm_chunk.ChunkRequest;
 import com.bytedesk.kbase.llm_chunk.ChunkRestService;
 import com.bytedesk.kbase.llm_chunk.ChunkTypeEnum;
 import com.bytedesk.kbase.llm_chunk.mq.ChunkMessageService;
+import com.bytedesk.kbase.llm_file.image.ActiveImageVectorSpaceProvider;
+import com.bytedesk.kbase.llm_file.image.FileImageVectorService;
+import com.bytedesk.kbase.llm_file.image.ImageVectorStatusEnum;
+import com.bytedesk.kbase.llm_file.image.ImageVectorTaskCreatedEvent;
 import com.bytedesk.core.utils.BdDateUtils;
 
 import lombok.AllArgsConstructor;
@@ -49,6 +56,12 @@ public class FileEventListener {
     private final ChunkMessageService chunkMessageService;
 
     private final FileChunkService fileChunkService;
+
+    private final FileImageVectorService imageVectorService;
+
+    private final ObjectProvider<ActiveImageVectorSpaceProvider> imageVectorSpaceProvider;
+
+    private final ApplicationEventPublisher applicationEventPublisher;
     
     @EventListener
     public void onUploadCreateEvent(UploadCreateEvent event) {
@@ -57,7 +70,9 @@ public class FileEventListener {
         if (UploadTypeEnum.LLM_FILE.name().equalsIgnoreCase(upload.getType())) {
             // 检查是否为图片文件，如果是图片则跳过，交由OcrEventListener异步处理
             if (BdUploadUtils.isImageFile(upload.getFileName(), upload.getFileType())) {
-                log.info("跳过图片文件处理，交由OcrEventListener处理: {} ({})", upload.getFileName(), upload.getFileType());
+                createImageVectorTask(upload);
+                log.info("跳过普通文件处理，图片交由 OCR 与多模态向量流程处理: {} ({})",
+                        upload.getFileName(), upload.getFileType());
                 return;
             }
             
@@ -113,6 +128,34 @@ public class FileEventListener {
             } catch (Exception e) {
                 log.error("处理文件上传事件失败: {}, 错误: {}", upload.getFileName(), e.getMessage(), e);
             }
+        }
+    }
+
+    private void createImageVectorTask(UploadEntity upload) {
+        if (!StringUtils.hasText(upload.getUid()) || !StringUtils.hasText(upload.getKbUid())) {
+            log.warn("Skipping image vector task because upload or knowledge base UID is missing");
+            return;
+        }
+        ActiveImageVectorSpaceProvider provider = imageVectorSpaceProvider.getIfAvailable();
+        if (provider == null) {
+            return;
+        }
+        try {
+            var activeSpace = provider.findActiveImageVectorSpace();
+            if (activeSpace.isEmpty()) {
+                return;
+            }
+            UserProtobuf user = UserProtobuf.fromJson(upload.getUser());
+            var task = imageVectorService.findOrCreate(new FileImageVectorService.NewTask(
+                    upload.getUid(), upload.getKbUid(), null, activeSpace.get().spaceTag(),
+                    upload.getOrgUid(), user != null ? user.getUid() : null)).entity();
+            if (task.statusEnum() == ImageVectorStatusEnum.NEW || task.statusEnum() == ImageVectorStatusEnum.ERROR) {
+                applicationEventPublisher.publishEvent(new ImageVectorTaskCreatedEvent(
+                        task.getUid(), activeSpace.get().settingsUid()));
+            }
+        } catch (RuntimeException e) {
+            log.error("Failed to create image vector task: uploadUid={}, kbUid={}, errorType={}",
+                    upload.getUid(), upload.getKbUid(), e.getClass().getSimpleName(), e);
         }
     }
     

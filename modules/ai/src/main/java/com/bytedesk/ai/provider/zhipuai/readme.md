@@ -19,5 +19,5 @@ Controller endpoints require `bytedesk.debug=true`:
 | realtime | `/ws/zhipuai/realtime` | P3; WebSocket bridge, disabled by default |
 
 Implementation and acceptance status are tracked in the
-[Zhipuai REST plan](../../../../../../../../../docs/plans/2026-12-02-zhipuai-rest-api-expansion-plan.md).
+[Zhipuai REST plan](../../../../../../../../../docs/plans/done/2026-12-02-zhipuai-rest-api-expansion-plan.md).
 Real upstream behavior has not yet been verified.

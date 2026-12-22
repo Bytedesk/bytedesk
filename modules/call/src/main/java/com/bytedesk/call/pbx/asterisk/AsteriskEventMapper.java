@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -25,6 +26,7 @@ import org.asteriskjava.manager.event.HangupEvent;
 import org.asteriskjava.manager.event.ManagerEvent;
 import org.asteriskjava.manager.event.NewChannelEvent;
 import org.asteriskjava.manager.event.NewStateEvent;
+import org.asteriskjava.manager.event.OriginateResponseEvent;
 import org.asteriskjava.manager.event.VarSetEvent;
 
 import com.bytedesk.call.config.CallSwitchEvent;
@@ -36,11 +38,19 @@ import lombok.extern.slf4j.Slf4j;
  * Translates Asterisk Manager API events into the semantic {@link CallSwitchEvent}s the
  * existing listeners (ACD, CDR sync, SSE stream) already understand. Pure and stateful:
  * the only state is the set of channels currently in each bridge, which is required to
- * synthesise a two-party {@code CHANNEL_BRIDGE} from individual {@code BridgeEnter} events.
+ * synthesise a two-party {@code CHANNEL_BRIDGE} from individual {@code BridgeEnter} events,
+ * plus the ACD ids each channel was originated for.
  * <p>
  * Identity: {@code Unique-ID} = Asterisk {@code Uniqueid}. Asterisk channel <em>names</em>
  * ({@code PJSIP/6001-00000001}) are kept in {@code Channel} and may change (renames on
  * bridge/transfer); consumers must key on {@code Unique-ID}, never on the name.
+ * <p>
+ * Agent-leg correlation: the ACD pre-assigns an id for each originate and the adapter sends
+ * it as the AMI {@code ActionID}. Asterisk's real {@code Uniqueid} for that leg is whatever
+ * it is (the {@code ChannelId} request is only a hint), so the adapter learns the real
+ * Uniqueid from {@code OriginateResponse} and binds it in the {@link AsteriskChannelRegistry}.
+ * Every event of that leg then carries {@link PbxEventNames#HEADER_ACD_AGENT_LEG_ID} so the
+ * ACD can resolve its queue entry even though the Uniqueid differs from the id it chose.
  */
 @Slf4j
 public class AsteriskEventMapper {
@@ -48,11 +58,44 @@ public class AsteriskEventMapper {
     /** Asterisk channel state description (ChannelStateDesc) that means the leg has been answered. */
     private static final String STATE_UP = "Up";
 
+    /** Prefix of the Originate ActionID the adapter sends; the remainder is the ACD agent-leg id. */
+    public static final String ORIGINATE_ACTION_PREFIX = "acd-originate-";
+
+    private final AsteriskChannelRegistry registry;
+
     private final Map<String, Set<String>> bridgeMembers = new ConcurrentHashMap<>();
     private final Map<String, String> channelNameById = new ConcurrentHashMap<>();
     private final Map<String, String> linkedIdByChannel = new ConcurrentHashMap<>();
     /** Variables set through VarSet, by channel Uniqueid: lets us enrich bridge/hangup events with ACD correlation ids. */
     private final Map<String, Map<String, String>> variablesByChannel = new ConcurrentHashMap<>();
+    /** Real Uniqueid → ACD agent-leg id it was originated for (agent legs only). */
+    private final Map<String, String> agentLegIdByUnique = new ConcurrentHashMap<>();
+
+    public AsteriskEventMapper() {
+        this(null);
+    }
+
+    /**
+     * @param registry shared registry the adapter reads when issuing AMI actions; when
+     *                 {@code null} (unit tests) the mapper only keeps its own state
+     */
+    public AsteriskEventMapper(AsteriskChannelRegistry registry) {
+        this.registry = registry;
+    }
+
+    /** ActionID for an ACD agent-leg originate; inverse of {@link #agentLegIdFromActionId(String)}. */
+    public static String originateActionId(String agentLegId) {
+        return ORIGINATE_ACTION_PREFIX + agentLegId;
+    }
+
+    /** Inverse of {@link #originateActionId(String)}; empty for any other ActionID. */
+    public static Optional<String> agentLegIdFromActionId(String actionId) {
+        if (actionId == null || !actionId.startsWith(ORIGINATE_ACTION_PREFIX)) {
+            return Optional.empty();
+        }
+        String id = actionId.substring(ORIGINATE_ACTION_PREFIX.length());
+        return id.isBlank() ? Optional.empty() : Optional.of(id);
+    }
 
     /**
      * Convert one AMI event; returns zero or more semantic events (a single BridgeEnter can
@@ -64,6 +107,9 @@ public class AsteriskEventMapper {
             return out;
         }
         try {
+            if (event instanceof OriginateResponseEvent e) {
+                return mapOriginateResponse(e, out);
+            }
             if (event instanceof NewChannelEvent e) {
                 remember(e.getUniqueId(), e.getChannel(), e.getLinkedid());
                 // Only CHANNEL_CREATE here: a new channel is Down/Ringing, not answered. CHANNEL_ANSWER
@@ -81,6 +127,11 @@ public class AsteriskEventMapper {
                     headers.put(PbxEventNames.HEADER_ANSWER_STATE, PbxEventNames.ANSWER_STATE_ANSWERED);
                     headers.put(PbxEventNames.HEADER_CALL_STATE, PbxEventNames.CALL_STATE_ACTIVE);
                     enrich(headers, e.getUniqueId());
+                    agentLegIdByUnique.computeIfPresent(e.getUniqueId(), (uid, leg) -> {
+                        headers.put(PbxEventNames.HEADER_ACD_AGENT_LEG_ID, leg);
+                        headers.putIfAbsent("variable_acd_agent_leg_uuid", leg);
+                        return leg;
+                    });
                     out.add(build(PbxEventNames.CHANNEL_ANSWER, e.getUniqueId(), e.getChannel(), e.getCallerIdNum(),
                             null, headers));
                 }
@@ -109,8 +160,6 @@ public class AsteriskEventMapper {
                 return out;
             }
             if (event instanceof HangupEvent e) {
-                channelNameById.remove(e.getUniqueId());
-                bridgeMembers.values().forEach(m -> m.remove(e.getUniqueId()));
                 String causeName = AsteriskHangupCause.nameOf(e.getCause());
                 Map<String, String> headers = baseHeaders(e.getChannel(), e.getUniqueId(), e.getCallerIdNum(),
                         e.getCallerIdName(), null, null, e.getLinkedId());
@@ -119,6 +168,13 @@ public class AsteriskEventMapper {
                 headers.put("Hangup-Cause-Text", e.getCauseTxt() == null ? "" : e.getCauseTxt());
                 headers.put("Hangup-Cause-Raw", String.valueOf(e.getCause()));
                 enrich(headers, e.getUniqueId());
+                // The ACD needs the alias on the hangup too, so it can release the queue entry
+                // keyed by its own agent-leg id.
+                String agentLegId = agentLegIdByUnique.remove(e.getUniqueId());
+                if (agentLegId != null) {
+                    headers.put(PbxEventNames.HEADER_ACD_AGENT_LEG_ID, agentLegId);
+                }
+                forget(e.getUniqueId());
                 out.add(build(PbxEventNames.CHANNEL_HANGUP, e.getUniqueId(), e.getChannel(), e.getCallerIdNum(),
                         causeName, headers));
                 out.add(build(PbxEventNames.CHANNEL_HANGUP_COMPLETE, e.getUniqueId(), e.getChannel(),
@@ -154,6 +210,46 @@ public class AsteriskEventMapper {
         return out;
     }
 
+    /**
+     * Async Originate result: the only place the real Uniqueid of an originated leg is
+     * learned together with the ActionID we sent. A {@code Failure} response means no
+     * channel was created, so nothing is registered and nothing is emitted; the ACD's
+     * ring-timeout reconciliation handles the abandoned entry.
+     */
+    private List<CallSwitchEvent> mapOriginateResponse(OriginateResponseEvent e, List<CallSwitchEvent> out) {
+        Optional<String> agentLegId = agentLegIdFromActionId(e.getActionId());
+        if (agentLegId.isEmpty()) {
+            return out;
+        }
+        String uniqueId = e.getUniqueId();
+        if (uniqueId == null || uniqueId.isBlank()) {
+            log.warn("OriginateResponse for {} carries no Uniqueid; response={}", e.getActionId(), e.getResponse());
+            return out;
+        }
+        if (!"Success".equalsIgnoreCase(e.getResponse())) {
+            log.info("Asterisk originate failed agentLegId={} uniqueid={} reason={}", agentLegId.get(), uniqueId,
+                    e.getReason());
+            if (registry != null) {
+                registry.forgetAlias(agentLegId.get());
+            }
+            return out;
+        }
+        remember(uniqueId, e.getChannel(), null);
+        agentLegIdByUnique.put(uniqueId, agentLegId.get());
+        if (registry != null) {
+            registry.alias(agentLegId.get(), uniqueId);
+        }
+        Map<String, String> headers = baseHeaders(e.getChannel(), uniqueId, e.getCallerIdNum(), null, e.getContext(),
+                e.getExten(), null);
+        headers.put(PbxEventNames.HEADER_ACD_AGENT_LEG_ID, agentLegId.get());
+        // Mirror the FreeSWITCH variable names the ACD enriches on agent legs, so SSE users and
+        // CDR see the same correlation for Asterisk as they do for FreeSWITCH.
+        headers.putIfAbsent("variable_acd_agent_leg_uuid", agentLegId.get());
+        enrich(headers, uniqueId);
+        out.add(build(PbxEventNames.CHANNEL_CREATE, uniqueId, e.getChannel(), e.getCallerIdNum(), null, headers));
+        return out;
+    }
+
     /** Forget everything about a channel once it is gone (called by hangup handling/tests). */
     public void forget(String uniqueId) {
         if (uniqueId == null) {
@@ -163,10 +259,18 @@ public class AsteriskEventMapper {
         linkedIdByChannel.remove(uniqueId);
         variablesByChannel.remove(uniqueId);
         bridgeMembers.values().forEach(m -> m.remove(uniqueId));
+        if (registry != null) {
+            registry.forget(uniqueId);
+        }
     }
 
     public int bridgeCount() {
         return bridgeMembers.size();
+    }
+
+    /** The ACD agent-leg id a real Uniqueid was originated for, when known. */
+    public Optional<String> agentLegIdOf(String uniqueId) {
+        return Optional.ofNullable(agentLegIdByUnique.get(uniqueId));
     }
 
     /**
@@ -179,6 +283,9 @@ public class AsteriskEventMapper {
         }
         if (channel != null) {
             channelNameById.put(uniqueId, channel);
+            if (registry != null) {
+                registry.remember(uniqueId, channel);
+            }
         }
         if (linkedId != null) {
             linkedIdByChannel.put(uniqueId, linkedId);
@@ -192,6 +299,10 @@ public class AsteriskEventMapper {
         headers.put(PbxEventNames.HEADER_OTHER_LEG_UNIQUE_ID, peerId);
         headers.put("Bridge-Uniqueid", bridgeUniqueId);
         headers.put("variable_bridge_uuid", bridgeUniqueId);
+        String agentLegId = agentLegIdByUnique.get(uniqueId);
+        if (agentLegId != null) {
+            headers.put(PbxEventNames.HEADER_ACD_AGENT_LEG_ID, agentLegId);
+        }
         enrich(headers, uniqueId);
         return build(PbxEventNames.CHANNEL_BRIDGE, uniqueId, channel, null, null, headers);
     }

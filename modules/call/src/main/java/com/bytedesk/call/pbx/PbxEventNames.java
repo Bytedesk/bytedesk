@@ -38,6 +38,13 @@ public final class PbxEventNames {
     public static final String HEADER_HANGUP_CAUSE = "Hangup-Cause";
     public static final String HEADER_CALLER_ID_NUMBER = "Caller-Caller-ID-Number";
     public static final String HEADER_DESTINATION_NUMBER = "Caller-Destination-Number";
+    /**
+     * ACD-owned agent-leg id a channel was originated for. Asterisk's real {@code Uniqueid}
+     * may differ from the id the ACD pre-assigned, so the adapter carries the ACD id on the
+     * events of that leg; the ACD falls back to it when the Uniqueid is not a known key.
+     * FreeSWITCH events never carry this header.
+     */
+    public static final String HEADER_ACD_AGENT_LEG_ID = "acd_agent_leg_id";
 
     /** Value for {@link #HEADER_ANSWER_STATE} when the leg has been answered. */
     public static final String ANSWER_STATE_ANSWERED = "answered";

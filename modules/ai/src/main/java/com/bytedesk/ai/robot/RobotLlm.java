@@ -139,6 +139,12 @@ public class RobotLlm {
     @Column(name = "llm_asr_language", length = 16)
     private String asrLanguage = "zh";
 
+    // ============ 工作组实时语音（TtsRealtime）配置 ============
+    // 嵌入对象名 realtimeVoice（非音色），音色字段为 RobotRealtimeVoice.voice；列直接映射到 bytedesk_ai_robot
+    // 默认实例经 normalize 得到明确值（enabled=false + 默认模型/音色/模式），避免新建行写入全 NULL 与 API 显示不一致
+    @Builder.Default
+    private RobotRealtimeVoice realtimeVoice = RobotRealtimeVoice.normalize(null);
+
     // 启用rerank
     @Builder.Default
     @Column(name = "is_rerank_enabled")
@@ -274,6 +280,14 @@ public class RobotLlm {
      */
     public int getContextMsgCountSafe() {
         return contextMsgCount != null ? contextMsgCount : 0;
+    }
+
+    /**
+     * 安全读取实时语音配置：历史行嵌入对象整体为 null（JPA 直接反射赋值，@Builder.Default 不生效）时返回默认实例。
+     * 返回的是规范化副本，调用方修改不会影响实体状态。
+     */
+    public RobotRealtimeVoice getRealtimeVoiceSafe() {
+        return RobotRealtimeVoice.normalize(realtimeVoice);
     }
 
     // 如果未匹配到关键词，默认回复内容
