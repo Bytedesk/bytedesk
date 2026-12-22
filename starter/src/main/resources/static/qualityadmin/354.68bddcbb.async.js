@@ -1,0 +1,1 @@
+"use strict";(self.webpackChunkqualityAdmin=self.webpackChunkqualityAdmin||[]).push([[354],{24973:function(t,u,n){n.r(u),n.d(u,{default:function(){return a}});var e=n(1102),i=n(83116),r=n(64558);function a(){var t=(0,i.useOutletContext)();return(0,r.jsx)(i.Outlet,{context:t})}}}]);

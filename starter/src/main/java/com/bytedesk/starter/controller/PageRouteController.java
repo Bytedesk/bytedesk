@@ -559,6 +559,42 @@ public class PageRouteController {
 	}
 
 	@GetMapping({
+			"/meetadmin",
+			"/meetadmin/",
+			"/meetadmin/{path:[^\\.]*}",
+			"/meetadmin/{path:[^\\.]*}/{path2:[^\\.]*}",
+			"/meetadmin/{path:[^\\.]*}/{path2:[^\\.]*}/{path3:[^\\.]*}",
+			"/meetadmin/{path:[^\\.]*}/{path2:[^\\.]*}/{path3:[^\\.]*}/{path4:[^\\.]*}"
+		})
+	public String meetAdmin() {
+		return "forward:/meetadmin/index.html";
+	}
+
+	@GetMapping({
+			"/qualityadmin",
+			"/qualityadmin/",
+			"/qualityadmin/{path:[^\\.]*}",
+			"/qualityadmin/{path:[^\\.]*}/{path2:[^\\.]*}",
+			"/qualityadmin/{path:[^\\.]*}/{path2:[^\\.]*}/{path3:[^\\.]*}",
+			"/qualityadmin/{path:[^\\.]*}/{path2:[^\\.]*}/{path3:[^\\.]*}/{path4:[^\\.]*}"
+		})
+	public String qualityAdmin() {
+		return "forward:/qualityadmin/index.html";
+	}
+
+	@GetMapping({
+			"/kanbanadmin",
+			"/kanbanadmin/",
+			"/kanbanadmin/{path:[^\\.]*}",
+			"/kanbanadmin/{path:[^\\.]*}/{path2:[^\\.]*}",
+			"/kanbanadmin/{path:[^\\.]*}/{path2:[^\\.]*}/{path3:[^\\.]*}",
+			"/kanbanadmin/{path:[^\\.]*}/{path2:[^\\.]*}/{path3:[^\\.]*}/{path4:[^\\.]*}"
+		})
+	public String kanbanAdmin() {
+		return "forward:/kanbanadmin/index.html";
+	}
+
+	@GetMapping({
 			"/meet",
 			"/meet/",
 			"/meet/{path:[^\\.]*}",

@@ -1,0 +1,1 @@
+"use strict";(self.webpackChunkadmin=self.webpackChunkadmin||[]).push([[3536],{52942:function(n,e,i){i.r(e);var s=i(33161),a=i(1102),d=i(64558),r=function n(){return(0,d.jsx)("div",{style:{padding:"10px"},children:(0,d.jsx)(s.A,{scope:"org",sendMode:"organization"})})};e.default=r}}]);

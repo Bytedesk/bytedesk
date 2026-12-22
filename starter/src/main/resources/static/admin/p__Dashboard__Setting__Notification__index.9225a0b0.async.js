@@ -1,1 +1,0 @@
-"use strict";(self.webpackChunkadmin=self.webpackChunkadmin||[]).push([[3832],{13893:function(e,n,u){u.r(n);u(1102);var s=u(33161),a=u(64558);n.default=function(){return(0,a.jsx)(s.A,{scope:"user"})}}}]);
