@@ -572,7 +572,20 @@ services:
       LOGGING_LEVEL_COM_BYTEDESK_TEAM: WARN
       LOGGING_LEVEL_COM_BYTEDESK_TICKET: WARN
       LOGGING_LEVEL_COM_BYTEDESK_STARTER: WARN
+      # Hibernate：未显式配置时 bind/extract 会回落到 root 并以 TRACE 打印每一列的取值（含访客昵称/手机号等 PII），
+      # 定时任务每轮可产生数十 MB 日志并迅速覆盖滚动历史。此处作为兜底，与 properties/prod/logging.properties 保持一致。
+      LOGGING_LEVEL_ROOT: WARN
+      LOGGING_LEVEL_ORG_HIBERNATE: WARN
+      LOGGING_LEVEL_ORG_HIBERNATE_SQL: "OFF"
+      LOGGING_LEVEL_ORG_HIBERNATE_ORM_JDBC_BIND: "OFF"
+      LOGGING_LEVEL_ORG_HIBERNATE_ORM_JDBC_EXTRACT: "OFF"
+      # 启动与 Liquibase 迁移排障日志走 root，单独保留 INFO
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_BOOT: INFO
+      LOGGING_LEVEL_LIQUIBASE: INFO
       LOGGING_FILE_NAME: /app/logs/bytedeskim.log
+      LOGGING_FILE_MAX_SIZE: 50MB
+      LOGGING_FILE_MAX_HISTORY: 30
+      LOGGING_FILE_TOTAL_SIZE_CAP: 1GB
       LOGGING_PATTERN_FILE: '[RID:%X{requestId} TRACEID:%X{traceId}] %d{yyyy-MM-dd HH:mm:ss.SSS} %5p --- [%15.15t] %-40.40logger{39} : %m%n%wEx'
       # 
       WECHAT_PAY_ENABLED: "false"

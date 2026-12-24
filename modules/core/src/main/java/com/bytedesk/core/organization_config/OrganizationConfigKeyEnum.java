@@ -90,6 +90,36 @@ public enum OrganizationConfigKeyEnum {
             "默认合成语言，如 zh-CN / en-US",
             5),
 
+    // ============ 实时语音（AI_TTS_REALTIME）：组织覆盖 > 平台 SystemConfig 兜底 > 静态 ============
+    AI_TTS_REALTIME_API_KEY(
+            OrganizationConfigConsts.KEY_AI_TTS_REALTIME_API_KEY,
+            "STRING",
+            "AI_TTS_REALTIME",
+            "实时语音 API Key",
+            "组织级实时语音 DashScope Key（加密存储，独立于通用 TTS Key）。不填则使用平台级配置或服务端静态配置",
+            1),
+    AI_TTS_REALTIME_WS_URL(
+            OrganizationConfigConsts.KEY_AI_TTS_REALTIME_WS_URL,
+            "STRING",
+            "AI_TTS_REALTIME",
+            "实时语音上游地址",
+            "组织级 Qwen-Audio Realtime 上游地址（不带 ?model=）。须为 wss 且 host 在服务端 allowlist 内；该地址会收到 API Key。不填则使用平台级配置",
+            2),
+    AI_TTS_REALTIME_INSTRUCTIONS_SUFFIX(
+            OrganizationConfigConsts.KEY_AI_TTS_REALTIME_INSTRUCTIONS_SUFFIX,
+            "TEXT",
+            "AI_TTS_REALTIME",
+            "语音回答约束后缀",
+            "工作组模式下追加在机器人 prompt 之后的语音约束。不填则使用平台级配置或内置默认文案",
+            3),
+    AI_TTS_REALTIME_DEFAULT_INSTRUCTIONS(
+            OrganizationConfigConsts.KEY_AI_TTS_REALTIME_DEFAULT_INSTRUCTIONS,
+            "TEXT",
+            "AI_TTS_REALTIME",
+            "工作组默认人设",
+            "工作组机器人未配置 prompt 时的兜底人设。不填则使用平台级配置或内置默认文案",
+            4),
+
     // ============ 图文识别（AI_OCR） ============
     AI_OCR_PROVIDER(
             OrganizationConfigConsts.KEY_AI_OCR_PROVIDER,

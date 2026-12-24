@@ -235,4 +235,68 @@ public class ServiceSettingsResponseVisitor implements Serializable {
      * 来源会话所属组织 uid（平台客服可据此跨组织只读回查原会话）
      */
     private String originOrgUid;
+
+    /**
+     * 实时语音会话标记（规划 2026-12-23 §3.3）：为 true 表示该 thread 由 AI 实时语音建连创建，
+     * 使用专用唯一 topic，与标准 topic 的文字会话隔离；转人工时复用同一 thread 并保留该标记。
+     */
+    private Boolean realtimeVoice;
+
+    /**
+     * 实时语音连接 UID（Webrtc 记录 scene=REALTIME_VOICE 的 uid），用于转写/音频与记录互链
+     */
+    private String realtimeVoiceUid;
+
+    /** Tutor scenario metadata for REALTIME_VOICE threads; contains no prompt or credentials. */
+    private String tutorSceneId;
+
+    private String tutorSceneTitle;
+
+    private String tutorLevelId;
+
+    private String tutorLevelLabel;
+
+    private String tutorOperatorUid;
+
+    private Boolean tutorAdultConfirmed;
+
+    private Boolean tutorRecordingConsentConfirmed;
+
+    /**
+     * 实时语音配置快照（模型/音色/交互模式的 JSON 字符串，由 ai 模块序列化），仅用于管理端展示。
+     * 不直接引用 RobotRealtimeVoice，避免 kbase 反向依赖 ai 模块。
+     */
+    private String realtimeVoiceConfig;
+
+    /**
+     * 转写不完整标记：上游缺少稳定 item id 或 recordTurn 失败时置 true，管理端不得宣称完整留存
+     */
+    private Boolean realtimeVoiceRecordingIncomplete;
+
+    /**
+     * 音频归档状态（规划 2026-12-23 §3.7）：PROCESSING / COMPLETE / PARTIAL / UNAVAILABLE。
+     * visitorTrack / assistantTrack 分别记录访客上行与 AI 下行的存储文件名、时长与缺口。
+     */
+    private String realtimeVoiceAudioStatus;
+
+    private RealtimeVoiceAudioTrack realtimeVoiceVisitorAudio;
+
+    private RealtimeVoiceAudioTrack realtimeVoiceAssistantAudio;
+
+    /**
+     * 单路音频归档元数据。fileName 为服务端受保护目录内的相对路径，不暴露给客户端；
+     * missingRanges 记录未写入的区间（毫秒偏移），用于管理端提示不完整。
+     */
+    @lombok.Data
+    @lombok.NoArgsConstructor
+    @lombok.AllArgsConstructor
+    @lombok.Builder
+    public static class RealtimeVoiceAudioTrack {
+        private String fileName;
+        private Long durationMs;
+        private Integer sampleRate;
+        private String format;
+        private Long sizeBytes;
+        private java.util.List<String> missingRanges;
+    }
 }

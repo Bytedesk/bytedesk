@@ -79,12 +79,6 @@ public class EmailSendService {
      */
     private final ObjectProvider<PlatformEmailConfigProvider> platformEmailConfigProviderProvider;
 
-    @Value("${bytedesk.aliyun.access-key-id:}")
-    private String accessKeyId;
-
-    @Value("${bytedesk.aliyun.access-key-secret:}")
-    private String accessKeySecret;
-
     private final JavaMailSender javaMailSender;
 
     @Value("${spring.mail.username:}")
@@ -127,7 +121,8 @@ public class EmailSendService {
         }
 
         // 白名单邮箱使用固定验证码，无需真正发送验证码。超级管理员邮箱也认为发送成功，无论是否在白名单中，方便测试和管理员使用。
-        if (bytedeskProperties.isInWhitelist(email) || bytedeskProperties.isAdminIdentifier(email)) {
+        // 当 bytedesk.admin.validate-code-enabled=false 时，白名单/超管改用真实随机验证码，需真实发送。
+        if (bytedeskProperties.isFixedCodeReceiver(email)) {
             return EmailSendResult.success(); // 白名单邮箱认为发送成功
         }
 
@@ -311,16 +306,20 @@ public class EmailSendService {
         
         log.info("Sending email verification code");
 
-        // 如果是除杭州region外的其它region（如新加坡、澳洲Region），需要将下面的"cn-hangzhou"替换为"ap-southeast-1"、或"ap-southeast-2"。
-        IClientProfile profile = DefaultProfile.getProfile("cn-hangzhou", accessKeyId, accessKeySecret);
+        BytedeskProperties.Aliyun aliyun = bytedeskProperties.getAliyun();
+        BytedeskProperties.Aliyun.DirectMail directMail = aliyun.getDirectMail();
+        IClientProfile profile = DefaultProfile.getProfile(
+                aliyun.getRegionId(), aliyun.getAccessKeyId(), aliyun.getAccessKeySecret());
         IAcsClient client = new DefaultAcsClient(profile);
         SingleSendMailRequest request = new SingleSendMailRequest();
         try {
-            request.setAccountName("notify@register.weiyuai.cn");
-            request.setFromAlias("微语");
-            request.setAddressType(1);
-            request.setTagName("notify");
-            request.setReplyToAddress(true);
+            request.setAccountName(directMail.getAccountName());
+            request.setFromAlias(directMail.getFromAlias());
+            request.setAddressType(directMail.getAddressType());
+            if (StringUtils.hasText(directMail.getTagName())) {
+                request.setTagName(directMail.getTagName());
+            }
+            request.setReplyToAddress(directMail.getReplyToAddress());
             request.setToAddress(email);
             EmailTemplateEntity verifyCodeTemplate = findVerifyCodeTemplate();
             request.setSubject(resolveVerifyCodeSubject(verifyCodeTemplate));

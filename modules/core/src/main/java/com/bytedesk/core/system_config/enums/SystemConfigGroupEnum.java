@@ -26,6 +26,8 @@ public enum SystemConfigGroupEnum {
     PLATFORM_SERVICE,
     /** 大模型问答：全平台问答入口控制 */
     AI,
+    /** 实时语音：Qwen-Audio Realtime 中继的平台级兜底（组织级可覆盖） */
+    AI_TTS_REALTIME,
     /** 推送：移动端推送凭据（阿里云 EMAS 应用级 appKey/appSecret）下发控制 */
     PUSH,
     /** 微信公众号：模板消息发送使用的公众号/模板 ID/跳转小程序等常量 */

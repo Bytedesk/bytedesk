@@ -26,6 +26,8 @@ public interface KbaseRepository
 
     Boolean existsByUid(String uid);
 
+    boolean existsByUidAndOrgUidAndDeletedFalse(String uid, String orgUid);
+
     List<KbaseEntity> findByDeleted(Boolean deleted);
 
     List<KbaseEntity> findByLevelAndTypeAndDeleted(String level, String type, Boolean deleted);

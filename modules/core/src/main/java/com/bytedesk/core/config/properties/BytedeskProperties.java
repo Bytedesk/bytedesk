@@ -529,6 +529,12 @@ public class BytedeskProperties implements EnvironmentAware {
         private List<String> mobileWhitelist = new ArrayList<>();
         private List<String> emailWhitelist = new ArrayList<>();
         private String validateCode;
+        /**
+         * 是否对超级管理员/白名单邮箱或手机号使用配置的固定验证码（bytedesk.admin.validate-code）。
+         * 开启时（默认）命中账号不真实发送验证码；关闭后命中账号改用真实随机验证码并真实发送，
+         * 白名单仅保留其余用途（如跳过注册限制等）。
+         */
+        private Boolean validateCodeEnabled = true;
     }
 
     @Getter
@@ -629,10 +635,12 @@ public class BytedeskProperties implements EnvironmentAware {
     @Getter
     @Setter
     public static class Aliyun {
+        private String regionId = "cn-hangzhou";
         private String accessKeyId;
         private String accessKeySecret;
         private Oss oss = new Oss();
         private Sms sms = new Sms();
+        private DirectMail directMail = new DirectMail();
 
         /** 阿里云 OSS 配置（bytedesk.aliyun.oss.*）；上传路由仅在 bytedesk.storage.provider=aliyun 时使用（企业版功能） */
         @Getter
@@ -650,6 +658,17 @@ public class BytedeskProperties implements EnvironmentAware {
         public static class Sms {
             private String signName;
             private String templateCode;
+        }
+
+        /** 邮件推送配置（bytedesk.aliyun.direct-mail.*），仅 email-type=aliyun 时使用。 */
+        @Getter
+        @Setter
+        public static class DirectMail {
+            private String accountName = "notify@register.weiyuai.cn";
+            private String fromAlias = "微语";
+            private Integer addressType = 1;
+            private String tagName = "notify";
+            private Boolean replyToAddress = true;
         }
     }
 
@@ -757,6 +776,14 @@ public class BytedeskProperties implements EnvironmentAware {
 
     public String getValidateCode() {
         return admin.getValidateCode();
+    }
+
+    /**
+     * 固定验证码开关（bytedesk.admin.validate-code-enabled），默认开启。
+     * 关闭后超级管理员/白名单账号不再使用配置的固定验证码，改用真实随机验证码并真实发送。
+     */
+    public boolean isValidateCodeEnabled() {
+        return admin != null && !Boolean.FALSE.equals(admin.getValidateCodeEnabled());
     }
 
     public String getOrganizationName() {
@@ -1052,6 +1079,14 @@ public class BytedeskProperties implements EnvironmentAware {
         }
         return admin.getMobileWhitelist().contains(user) || 
                admin.getEmailWhitelist().contains(user);
+    }
+
+    /**
+     * 白名单账号（或配置中的超管邮箱/手机号）是否应使用固定验证码且跳过真实发送。
+     * 受 bytedesk.admin.validate-code-enabled 开关控制，关闭后统一返回 false。
+     */
+    public Boolean isFixedCodeReceiver(String user) {
+        return isValidateCodeEnabled() && (isInWhitelist(user) || isAdminIdentifier(user));
     }
 
     /**

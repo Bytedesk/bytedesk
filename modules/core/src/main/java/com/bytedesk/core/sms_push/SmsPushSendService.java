@@ -181,7 +181,8 @@ public class SmsPushSendService {
         log.info("Sending SMS, country={}, type={}", country, type);
 
         // 白名单手机号使用固定验证码，无需真正发送验证码。超级管理员手机号也认为发送成功，无论是否在白名单中，方便测试和管理员使用。
-        if (bytedeskProperties.isInWhitelist(normalizedMobile) || bytedeskProperties.isAdminIdentifier(normalizedMobile)) {
+        // 当 bytedesk.admin.validate-code-enabled=false 时，白名单/超管改用真实随机验证码，需真实发送。
+        if (bytedeskProperties.isFixedCodeReceiver(normalizedMobile)) {
             return SmsSendResult.success(); // 白名单手机号认为发送成功
         }
 

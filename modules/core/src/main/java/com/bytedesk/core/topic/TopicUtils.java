@@ -211,6 +211,12 @@ public class TopicUtils {
         return String.format(TOPIC_ORG_ROBOT_THREAD_PATTERN, robotUid, visitorUid);
     }
 
+    /** AI tutor realtime thread topic: isolates each connection from ordinary robot chat threads. */
+    public static String formatOrgRobotRealtimeVoiceThreadTopic(String robotUid, String visitorUid,
+            String realtimeVoiceUid) {
+        return formatOrgRobotThreadTopic(robotUid, visitorUid) + "/realtime/" + realtimeVoiceUid;
+    }
+
     public static String formatOrgRobotLlmThreadTopic(String robotUid, String userUid, String randomUid) {
         return String.format(TOPIC_ORG_ROBOT_LLM_THREAD_PATTERN, robotUid, userUid, randomUid);
     }
@@ -226,7 +232,16 @@ public class TopicUtils {
     public static String getRobotUidFromThreadTopic(String threadTopic) {
         // org/robot/{robot_uid}/{visitor_uid}
         String[] topicArr = threadTopic.split("/");
+        if (topicArr.length == 6 && "org".equals(topicArr[0]) && "robot".equals(topicArr[1])
+                && "realtime".equals(topicArr[4]) && !topicArr[2].isBlank() && !topicArr[3].isBlank()
+                && !topicArr[5].isBlank()) {
+            return topicArr[2];
+        }
         if (topicArr.length != 4) {
+            throw new RuntimeException("Invalid private topic: " + threadTopic);
+        }
+        if (!"org".equals(topicArr[0]) || !"robot".equals(topicArr[1]) || topicArr[2].isBlank()
+                || topicArr[3].isBlank()) {
             throw new RuntimeException("Invalid private topic: " + threadTopic);
         }
         return topicArr[2];
@@ -244,6 +259,12 @@ public class TopicUtils {
             return null;
         }
         String[] topicArr = threadTopic.split("/");
+        // AI 实时语音专用：org/{workgroup|robot}/{id}/{visitor}/realtime/{uid}
+        if (topicArr.length == 6 && "org".equals(topicArr[0]) && "realtime".equals(topicArr[4])
+                && ("workgroup".equals(topicArr[1]) || "robot".equals(topicArr[1]))
+                && !topicArr[2].isBlank() && !topicArr[3].isBlank() && !topicArr[5].isBlank()) {
+            return topicArr[3];
+        }
         if (topicArr.length != 4) {
             return null;
         }
@@ -325,14 +346,38 @@ public class TopicUtils {
         return String.format(TOPIC_ORG_WORKGROUP_THREAD_PATTERN, workgroupUid, visitorUid) + TOPIC_INTERNAL_SUFFIX;
     }
 
+    /**
+     * AI 实时语音专用 thread topic（规划 2026-12-23 §3.3）：
+     * 在标准工作组 topic 基础上追加 realtime 命名空间与每次连接唯一的会话 UID，
+     * 使按标准 topic 查找未关闭会话的文字 chatbox 不会命中实时语音 thread，反之亦然。
+     */
+    public static String formatOrgWorkgroupRealtimeVoiceThreadTopic(String workgroupUid, String visitorUid,
+            String realtimeVoiceUid) {
+        return String.format(TOPIC_ORG_WORKGROUP_THREAD_PATTERN, workgroupUid, visitorUid)
+                + "/realtime/" + realtimeVoiceUid;
+    }
+
+    /** AI 实时语音专用 topic 是否带有 realtime 命名空间 */
+    public static boolean isRealtimeVoiceThreadTopic(String topic) {
+        return topic != null && topic.contains("/realtime/");
+    }
+
     // get workgroup uid from thread topic
     public static String getWorkgroupUidFromThreadTopic(String threadTopic) {
         // org/workgroup/{workgroup_uid}/{visitor_uid}
+        // org/workgroup/{workgroup_uid}/{visitor_uid}/realtime/{uid}  ← AI 实时语音专用（规划 2026-12-23 §3.3）
+        String[] topicArr = splitWorkgroupThreadTopic(threadTopic);
+        return topicArr[2];
+    }
+
+    /** 工作组 thread topic 分段：标准 4 段，实时语音允许在末尾追加 /realtime/{uid} 两段 */
+    private static String[] splitWorkgroupThreadTopic(String threadTopic) {
         String[] topicArr = threadTopic.split("/");
-        if (topicArr.length != 4) {
+        boolean realtime = topicArr.length == 6 && "realtime".equals(topicArr[4]);
+        if (topicArr.length != 4 && !realtime) {
             throw new RuntimeException("Invalid private topic: " + threadTopic);
         }
-        return topicArr[2];
+        return topicArr;
     }
 
     //////////////////////////////////////////////////////////////////////////
@@ -350,6 +395,10 @@ public class TopicUtils {
         // org/agent/{agent_uid}/{visitor_uid}
         // org/robot/{robot_uid}/{visitor_uid}
         String[] topicArr = threadTopic.split("/");
+        if (topicArr.length == 6 && "realtime".equals(topicArr[4]) && topicArr[1].equals("workgroup")) {
+            // AI 实时语音专用 thread：队列仍按工作组解析
+            return String.format(TOPIC_ORG_QUEUE_PATTERN, topicArr[2]);
+        }
         if (topicArr.length != 4) {
             throw new RuntimeException("Invalid private topic: " + threadTopic);
         }

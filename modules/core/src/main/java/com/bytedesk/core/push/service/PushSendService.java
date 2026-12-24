@@ -111,7 +111,8 @@ public class PushSendService {
     }
 
     private String generateCode(String receiver) {
-        if (bytedeskProperties.isInWhitelist(receiver) || isSuperAdminIdentifier(receiver)) {
+        if (bytedeskProperties.isValidateCodeEnabled()
+                && (bytedeskProperties.isInWhitelist(receiver) || isSuperAdminIdentifier(receiver))) {
             return bytedeskProperties.getValidateCode();
         }
         return Utils.getRandomCode();

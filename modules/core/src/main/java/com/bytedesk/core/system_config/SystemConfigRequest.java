@@ -56,5 +56,11 @@ public class SystemConfigRequest extends BaseRequest {
         private String key;
 
         private String value;
+
+        /**
+         * 仅敏感 key 可用：clear=true 且 value 为空时物理删除该 key 的覆盖记录，恢复静态回退。
+         * 不传时行为与旧客户端一致（空值/掩码 = 保留原值）。
+         */
+        private Boolean clear;
     }
 }

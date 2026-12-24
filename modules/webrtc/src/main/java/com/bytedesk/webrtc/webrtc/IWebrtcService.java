@@ -36,6 +36,22 @@ public interface IWebrtcService {
     }
 
     /**
+     * AI 实时语音归档音频解析（管理端播放）：track 为 visitor / assistant。
+     * 社区版无此能力。
+     */
+    default WebrtcRecordingContent resolveRealtimeVoiceAudioContent(String callUid, String track) {
+        throw new UnsupportedOperationException("realtime voice audio is only available in enterprise edition");
+    }
+
+    /**
+     * AI 实时语音会话管理端视图：配置快照、音频状态与同 thread 人工通话互链。
+     * 社区版无此能力。
+     */
+    default com.bytedesk.webrtc.webrtc.dto.WebrtcRealtimeVoiceSession resolveRealtimeVoiceSession(String callUid) {
+        throw new UnsupportedOperationException("realtime voice session is only available in enterprise edition");
+    }
+
+    /**
      * 受邀客服离开通话（规划 §5.2.1）：仅移除自身发布，不结束访客与其他客服之间的通话——
      * 主通话状态机与信令均不变，客户端直接 unpublish/destroy 即可，服务端仅做存在性校验。
      * 主叫/被叫（endpoint）调用时等同 hangup（保持既有语义）。

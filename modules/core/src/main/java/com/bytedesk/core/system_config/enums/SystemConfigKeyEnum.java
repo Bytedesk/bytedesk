@@ -15,6 +15,7 @@
 package com.bytedesk.core.system_config.enums;
 
 import com.bytedesk.core.system_config.SystemConfigConsts;
+import com.bytedesk.core.system_config.realtime.RealtimeVoiceConfigConsts;
 
 /**
  * 系统全局配置受控 key 清单
@@ -117,6 +118,36 @@ public enum SystemConfigKeyEnum {
             "固定回复内容",
             "禁用大模型问答时，回复给访客的固定文案；留空则使用系统内置默认文案",
             2),
+
+    // ============ 实时语音（AI_TTS_REALTIME，平台级兜底；组织级 OrganizationConfig 可覆盖） ============
+    AI_TTS_REALTIME_API_KEY(
+            RealtimeVoiceConfigConsts.KEY_API_KEY,
+            SystemConfigValueTypeEnum.STRING,
+            SystemConfigGroupEnum.AI_TTS_REALTIME,
+            "实时语音 API Key",
+            "Qwen-Audio Realtime 上游 DashScope Key（平台级兜底）。加密存储、掩码回显；组织配置的实时语音 Key 优先。留空/掩码表示不修改，需用「清除」恢复静态配置",
+            1),
+    AI_TTS_REALTIME_WS_URL(
+            RealtimeVoiceConfigConsts.KEY_WS_URL,
+            SystemConfigValueTypeEnum.STRING,
+            SystemConfigGroupEnum.AI_TTS_REALTIME,
+            "实时语音上游地址",
+            "Qwen-Audio Realtime WebSocket 地址（不带 ?model=）。须为 wss 且 host 在服务端 allowlist 内；该地址会收到 API Key",
+            2),
+    AI_TTS_REALTIME_INSTRUCTIONS_SUFFIX(
+            RealtimeVoiceConfigConsts.KEY_INSTRUCTIONS_SUFFIX,
+            SystemConfigValueTypeEnum.TEXT,
+            SystemConfigGroupEnum.AI_TTS_REALTIME,
+            "语音回答约束后缀",
+            "工作组模式下追加在机器人 prompt 之后的语音约束；留空恢复内置默认文案",
+            3),
+    AI_TTS_REALTIME_DEFAULT_INSTRUCTIONS(
+            RealtimeVoiceConfigConsts.KEY_DEFAULT_INSTRUCTIONS,
+            SystemConfigValueTypeEnum.TEXT,
+            SystemConfigGroupEnum.AI_TTS_REALTIME,
+            "工作组默认人设",
+            "工作组机器人未配置 prompt 时的兜底人设；留空恢复内置默认文案",
+            4),
 
     // ============ 推送（PUSH） ============
     PUSH_ALIYUN_ENABLED(

@@ -41,6 +41,12 @@ public class OrganizationConfigConsts {
     public static final String KEY_AI_OCR_MODEL = "ai.ocr.model";
     public static final String KEY_AI_OCR_API_KEY = "ai.ocr.apiKey";
 
+    // 分组 AI_TTS_REALTIME：实时语音（key 与平台级 SystemConfig 共享，定义在 RealtimeVoiceConfigConsts）
+    public static final String KEY_AI_TTS_REALTIME_API_KEY = com.bytedesk.core.system_config.realtime.RealtimeVoiceConfigConsts.KEY_API_KEY;
+    public static final String KEY_AI_TTS_REALTIME_WS_URL = com.bytedesk.core.system_config.realtime.RealtimeVoiceConfigConsts.KEY_WS_URL;
+    public static final String KEY_AI_TTS_REALTIME_INSTRUCTIONS_SUFFIX = com.bytedesk.core.system_config.realtime.RealtimeVoiceConfigConsts.KEY_INSTRUCTIONS_SUFFIX;
+    public static final String KEY_AI_TTS_REALTIME_DEFAULT_INSTRUCTIONS = com.bytedesk.core.system_config.realtime.RealtimeVoiceConfigConsts.KEY_DEFAULT_INSTRUCTIONS;
+
     private OrganizationConfigConsts() {
     }
 }

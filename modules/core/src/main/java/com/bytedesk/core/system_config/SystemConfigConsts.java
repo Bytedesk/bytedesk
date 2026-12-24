@@ -42,6 +42,8 @@ public class SystemConfigConsts {
     public static final String KEY_AI_DISABLE_QA = "ai.disableQa";
     public static final String KEY_AI_DISABLE_QA_REPLY = "ai.disableQaReply";
 
+    // ============ 实时语音（AI_TTS_REALTIME）：key 定义集中在 RealtimeVoiceConfigConsts，与组织级共享 ============
+
     // ============ 平台客服（PLATFORM_SERVICE） ============
     public static final String KEY_PLATFORM_SERVICE_ENABLED = "platform_service.enabled";
     public static final String KEY_PLATFORM_SERVICE_ORG_UID = "platform_service.orgUid";

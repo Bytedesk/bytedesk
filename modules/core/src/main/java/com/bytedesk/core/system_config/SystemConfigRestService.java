@@ -35,6 +35,8 @@ import com.bytedesk.core.rbac.auth.AuthService;
 import com.bytedesk.core.rbac.user.UserEntity;
 import com.bytedesk.core.system_config.enums.SystemConfigKeyEnum;
 import com.bytedesk.core.system_config.enums.SystemConfigGroupEnum;
+import com.bytedesk.core.system_config.realtime.RealtimeVoiceConfigResolver;
+import com.bytedesk.core.system_config.realtime.RealtimeVoiceWsUrlValidator;
 import com.bytedesk.core.system_config.utils.PlatformSecretUtils;
 import com.bytedesk.core.uid.UidUtils;
 
@@ -66,6 +68,8 @@ public class SystemConfigRestService {
     private final CacheManager cacheManager;
 
     private final SystemConfigUploadApplier systemConfigUploadApplier;
+
+    private final RealtimeVoiceConfigResolver realtimeVoiceConfigResolver;
 
     /**
      * 查询全量配置清单：由 SystemConfigKeyEnum 合成 + DB 覆盖值叠加（含默认值与来源）
@@ -175,9 +179,24 @@ public class SystemConfigRestService {
                 // 敏感 key（appSecret 类）语义与普通 key 不同：
                 // - 非空且非掩码 → 新明文，encrypt() 后 upsert；
                 // - 掩码 *** 或空值 → 保留原值不修改（不删除、不覆盖）；
+                // - clear=true 且空值 → 显式删除覆盖，恢复静态回退（仅新客户端使用）。
                 // 避免「空值=恢复默认」误删已配置的生产凭据。
-                if (StringUtils.hasText(value) && !PlatformSecretUtils.SECRET_MASK.equals(value)) {
-                    upsertOverride(keyEnum, existing, PlatformSecretUtils.encrypt(value), orgUid, user);
+                if (Boolean.TRUE.equals(item.getClear())) {
+                    if (StringUtils.hasText(value)) {
+                        throw new IllegalArgumentException(
+                                "clear requires empty value for secret key: " + key);
+                    }
+                    // 物理删除：软删除记录仍占用 (config_key, org_uid) 唯一约束
+                    existing.ifPresent(systemConfigRepository::delete);
+                } else if (StringUtils.hasText(value) && !PlatformSecretUtils.SECRET_MASK.equals(value)) {
+                    String encrypted = PlatformSecretUtils.encrypt(value);
+                    // 实时语音 key 必须真正加密成功：加密器缺失时 encrypt 会明文透传，
+                    // 此时拒绝保存而非把明文当成功（运行时读取也会 fail closed）
+                    if (isRealtimeApiKey(keyEnum) && !PlatformSecretUtils.isEncrypted(encrypted)) {
+                        throw new IllegalStateException(
+                                "cannot encrypt realtime api key: JASYPT_ENCRYPTOR_PASSWORD is not configured");
+                    }
+                    upsertOverride(keyEnum, existing, encrypted, orgUid, user);
                 } else {
                     log.debug("Skip secret key without new value, keep existing: {}", key);
                 }
@@ -188,6 +207,8 @@ public class SystemConfigRestService {
                 validatePlatformServiceUid(keyEnum, value);
                 // 存储类型 provider：仅允许 local / s3 / tencent，防拼写错误导致静默回退本地
                 validateStorageProvider(keyEnum, value);
+                // 实时语音上游地址：wss + host allowlist，防止把 bearer key 发往未批准 endpoint
+                validateRealtimeWsUrl(keyEnum, value);
 
                 upsertOverride(keyEnum, existing, value, orgUid, user);
             } else {
@@ -293,6 +314,11 @@ public class SystemConfigRestService {
         String uploadValue = systemConfigUploadApplier.getDefaultValue(keyEnum);
         if (uploadValue != null) {
             return uploadValue;
+        }
+        // 实时语音：静态默认值（properties / 内置文案）集中在 RealtimeVoiceConfigResolver
+        String realtimeValue = realtimeVoiceConfigResolver.platformStaticDefault(keyEnum);
+        if (realtimeValue != null) {
+            return realtimeValue;
         }
         // 平台客服：静态默认值为代码常量，不新增 properties 键
         switch (keyEnum) {
@@ -421,6 +447,19 @@ public class SystemConfigRestService {
     }
 
     /**
+     * 实时语音上游地址校验：wss、无 query/user-info/fragment、host 精确命中 allowlist、端口 443 或省略
+     */
+    private void validateRealtimeWsUrl(SystemConfigKeyEnum keyEnum, String value) {
+        if (!SystemConfigKeyEnum.AI_TTS_REALTIME_WS_URL.equals(keyEnum)) {
+            return;
+        }
+        String error = RealtimeVoiceWsUrlValidator.validate(value, realtimeVoiceConfigResolver.allowedHosts());
+        if (error != null) {
+            throw new IllegalArgumentException("invalid value for key " + keyEnum.getKey() + ": " + error);
+        }
+    }
+
+    /**
      * 超级管理员校验（兜底，Controller 层 @PreAuthorize 为主）
      */
     private void requireSuperUser() {
@@ -436,7 +475,13 @@ public class SystemConfigRestService {
     private boolean isSecretKey(SystemConfigKeyEnum keyEnum) {
         return SystemConfigKeyEnum.PUSH_ALIYUN_ANDROID_APP_SECRET.equals(keyEnum)
                 || SystemConfigKeyEnum.PUSH_ALIYUN_IOS_APP_SECRET.equals(keyEnum)
-                || SystemConfigKeyEnum.STORAGE_SECRET_KEY.equals(keyEnum);
+                || SystemConfigKeyEnum.STORAGE_SECRET_KEY.equals(keyEnum)
+                || isRealtimeApiKey(keyEnum);
+    }
+
+    /** 实时语音 API Key：两级均要求强制加密（fail closed） */
+    private boolean isRealtimeApiKey(SystemConfigKeyEnum keyEnum) {
+        return SystemConfigKeyEnum.AI_TTS_REALTIME_API_KEY.equals(keyEnum);
     }
 
     /**

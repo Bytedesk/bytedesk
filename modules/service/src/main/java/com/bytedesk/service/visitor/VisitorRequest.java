@@ -170,6 +170,13 @@ public class VisitorRequest extends BaseRequest {
 	@Builder.Default
 	private Boolean forceNewThread = false;
 
+	/**
+	 * AI 实时语音转人工（规划 2026-12-23 §3.3）：访客端回传由服务端建连时下发的实时语音 thread UID，
+	 * 仅在 callType=WEBRTC 且 forceAgent=true 时被接受，服务端校验归属后复用该 thread 转人工。
+	 * 服务端从不直接按该 UID 取实体，必须绑定到已校验的访客与工作组上下文。
+	 */
+	private String realtimeVoiceThreadUid;
+
     /**
      * 发起平台客服会话时携带的来源会话 uid（用户-商户纠纷溯源），可选。
      * 格式：长度<=64，仅允许 [a-zA-Z0-9_-]，非法值将被忽略。

@@ -89,4 +89,7 @@
     <!-- 独立多模态索引激活标记 -->
     <include file="db/changelog/migration/261221_add_multimodal_activation.xml" />
 
+    <!-- 微语评测与调优：组织隔离的数据集与不可变版本 -->
+    <include file="db/changelog/migration/261223_add_eval_dataset_tables.xml" />
+
 </databaseChangeLog>

@@ -17,6 +17,23 @@ class TopicUtilsVisitorUidTest {
     }
 
     @Test
+    void shouldExtractRobotAndVisitorFromTutorRealtimeTopic() {
+        String topic = TopicUtils.formatOrgRobotRealtimeVoiceThreadTopic("robot_123", "visitor_001", "call_001");
+
+        assertThat(topic).isEqualTo("org/robot/robot_123/visitor_001/realtime/call_001");
+        assertThat(TopicUtils.getRobotUidFromThreadTopic(topic)).isEqualTo("robot_123");
+        assertThat(TopicUtils.getVisitorUidFromThreadTopic(topic)).isEqualTo("visitor_001");
+    }
+
+    @Test
+    void shouldRejectMalformedRobotRealtimeTopic() {
+        assertThat(TopicUtils.getVisitorUidFromThreadTopic("org/robot/robot_1/visitor_1/realtime/")).isNull();
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> TopicUtils.getRobotUidFromThreadTopic("org/workgroup/wg_1/visitor_1/realtime/call_1"))
+                .isInstanceOf(RuntimeException.class);
+    }
+
+    @Test
     void shouldExtractVisitorUidFromAgentAndWorkgroupAndUnifiedTopics() {
         assertThat(TopicUtils.getVisitorUidFromThreadTopic("org/agent/agent_1/visitor_002"))
                 .isEqualTo("visitor_002");

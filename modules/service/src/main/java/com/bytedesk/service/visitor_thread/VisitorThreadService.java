@@ -34,10 +34,12 @@ import com.bytedesk.core.constant.BytedeskConsts;
 import com.bytedesk.core.rbac.user.UserEntity;
 import com.bytedesk.core.rbac.user.UserProtobuf;
 import com.bytedesk.core.rbac.user.UserTypeEnum;
+import com.bytedesk.core.enums.ChannelEnum;
 import com.bytedesk.core.thread.ThreadEntity;
 import com.bytedesk.core.thread.ThreadExtra;
 import com.bytedesk.core.thread.ThreadRestService;
 import com.bytedesk.core.thread.enums.ThreadTypeEnum;
+import com.bytedesk.core.topic.TopicUtils;
 import com.bytedesk.core.uid.UidUtils;
 import com.bytedesk.service.agent.AgentEntity;
 import com.bytedesk.service.agent.AgentRestService;
@@ -196,6 +198,8 @@ public class VisitorThreadService
             WorkgroupEntity workgroup) {
         //
         String extra = buildWorkgroupExtra(visitorRequest, workgroup);
+        // 实时语音 thread 转人工时复用同一 thread：重建 extra 必须保留 realtime 元数据（规划 2026-12-23 §3.3 第 5 点）
+        extra = preserveRealtimeVoiceExtra(thread.getExtra(), extra);
         String workgroupString = ServiceConvertUtils.convertToUserProtobufJSONString(workgroup);
         thread.setExtra(extra);
         thread.setWorkgroup(workgroupString);
@@ -203,6 +207,190 @@ public class VisitorThreadService
         ThreadEntity savedEntity = threadRestService.save(thread);
         if (savedEntity == null) {
             throw new RuntimeException("Could not save visitor thread");
+        }
+        return savedEntity;
+    }
+
+    /**
+     * 将已有 thread.extra 中的 realtimeVoice* 字段合并到新构建的 extra 中。
+     * 任一侧解析失败时原样返回新 extra，不阻断转人工流程。
+     */
+    static String preserveRealtimeVoiceExtra(String existingExtra, String newExtra) {
+        if (!StringUtils.hasText(existingExtra) || !StringUtils.hasText(newExtra)) {
+            return newExtra;
+        }
+        try {
+            ServiceSettingsResponseVisitor existing = JSON.parseObject(existingExtra,
+                    ServiceSettingsResponseVisitor.class);
+            if (existing == null || !Boolean.TRUE.equals(existing.getRealtimeVoice())) {
+                return newExtra;
+            }
+            ServiceSettingsResponseVisitor merged = JSON.parseObject(newExtra, ServiceSettingsResponseVisitor.class);
+            if (merged == null) {
+                return newExtra;
+            }
+            merged.setRealtimeVoice(existing.getRealtimeVoice());
+            merged.setRealtimeVoiceUid(existing.getRealtimeVoiceUid());
+            merged.setRealtimeVoiceConfig(existing.getRealtimeVoiceConfig());
+            merged.setRealtimeVoiceRecordingIncomplete(existing.getRealtimeVoiceRecordingIncomplete());
+            merged.setRealtimeVoiceAudioStatus(existing.getRealtimeVoiceAudioStatus());
+            merged.setRealtimeVoiceVisitorAudio(existing.getRealtimeVoiceVisitorAudio());
+            merged.setRealtimeVoiceAssistantAudio(existing.getRealtimeVoiceAssistantAudio());
+            return JSON.toJSONString(merged);
+        } catch (Exception e) {
+            log.warn("preserveRealtimeVoiceExtra failed, fallback to new extra: {}", e.getMessage());
+            return newExtra;
+        }
+    }
+
+    /**
+     * 创建 AI 实时语音专用 thread（规划 2026-12-23 §3.3）。
+     * 使用带唯一 realtime 命名空间的 topic，不参与标准 topic 的未关闭会话复用；
+     * extra 中写入 realtimeVoice 标记、连接 UID 与配置快照。
+     * 本方法只保存基础 thread 并置为 ROBOTING/绑定机器人，不写欢迎消息、不入队。
+     */
+    public ThreadEntity createRealtimeVoiceThread(VisitorRequest visitorRequest, WorkgroupEntity workgroup,
+            String realtimeVoiceUid, RobotEntity robot, String realtimeVoiceConfigJson) {
+        String visitorUid = StringUtils.hasText(visitorRequest.getVisitorUid())
+                ? visitorRequest.getVisitorUid()
+                : visitorRequest.getUid();
+        String topic = TopicUtils.formatOrgWorkgroupRealtimeVoiceThreadTopic(workgroup.getUid(), visitorUid,
+                realtimeVoiceUid);
+        String user = ServiceConvertUtils.convertToVisitorProtobufJSONString(visitorRequest);
+        String workgroupString = ServiceConvertUtils.convertToUserProtobufJSONString(workgroup);
+        String extra = buildRealtimeVoiceExtra(visitorRequest, workgroup, realtimeVoiceUid, realtimeVoiceConfigJson);
+
+        ThreadEntity thread = ThreadEntity.builder()
+                .uid(uidUtils.getUid())
+                .topic(topic)
+                .type(ThreadTypeEnum.WORKGROUP.name())
+                .user(user)
+                .workgroup(workgroupString)
+                .extra(extra)
+                .channel(visitorRequest.getChannel())
+                .orgUid(workgroup.getOrgUid())
+                .build();
+        thread.setRoboting();
+        if (robot != null) {
+            thread.setUserUid(robot.getUid());
+            thread.setRobot(ConvertAiUtils.convertToRobotProtobufBasicString(robot));
+        }
+        ThreadEntity savedEntity = threadRestService.save(thread);
+        if (savedEntity == null) {
+            throw new RuntimeException("Could not save realtime voice thread");
+        }
+        return savedEntity;
+    }
+
+    /**
+     * 创建一对一教学实时语音 thread。与普通机器人文字会话 topic 隔离，且不触发机器人自动回复流程。
+     */
+    public ThreadEntity createTutorRealtimeVoiceThread(VisitorRequest visitorRequest, String orgUid,
+            String realtimeVoiceUid, RobotEntity robot, String realtimeVoiceConfigJson, String sceneId,
+            String sceneTitle, String levelId, String levelLabel, String operatorUid, boolean adultConfirmed,
+            boolean recordingConsentConfirmed) {
+        if (visitorRequest == null || robot == null || !StringUtils.hasText(robot.getUid())
+                || !StringUtils.hasText(orgUid) || !StringUtils.hasText(realtimeVoiceUid)) {
+            throw new IllegalArgumentException("tutor realtime voice thread parameters are invalid");
+        }
+        String visitorUid = StringUtils.hasText(visitorRequest.getVisitorUid())
+                ? visitorRequest.getVisitorUid()
+                : visitorRequest.getUid();
+        if (!StringUtils.hasText(visitorUid)) {
+            throw new IllegalArgumentException("visitor uid is required");
+        }
+        String topic = TopicUtils.formatOrgRobotRealtimeVoiceThreadTopic(robot.getUid(), visitorUid,
+                realtimeVoiceUid);
+        String user = ServiceConvertUtils.convertToVisitorProtobufJSONString(visitorRequest);
+        ServiceSettingsResponseVisitor settings = new ServiceSettingsResponseVisitor();
+        settings.setRealtimeVoice(Boolean.TRUE);
+        settings.setRealtimeVoiceUid(realtimeVoiceUid);
+        settings.setRealtimeVoiceConfig(realtimeVoiceConfigJson);
+        settings.setRealtimeVoiceRecordingIncomplete(Boolean.FALSE);
+        settings.setTutorSceneId(sceneId);
+        settings.setTutorSceneTitle(sceneTitle);
+        settings.setTutorLevelId(levelId);
+        settings.setTutorLevelLabel(levelLabel);
+        settings.setTutorOperatorUid(operatorUid);
+        settings.setTutorAdultConfirmed(adultConfirmed);
+        settings.setTutorRecordingConsentConfirmed(recordingConsentConfirmed);
+
+        ThreadEntity thread = ThreadEntity.builder()
+                .uid(uidUtils.getUid())
+                .topic(topic)
+                .type(ThreadTypeEnum.ROBOT.name())
+                .user(user)
+                .robot(ConvertAiUtils.convertToRobotProtobufBasicString(robot))
+                .extra(JSON.toJSONString(settings))
+                .channel(visitorRequest.getChannel())
+                .orgUid(orgUid)
+                .build();
+        thread.setRoboting();
+        thread.setUserUid(robot.getUid());
+        ThreadEntity savedEntity = threadRestService.save(thread);
+        if (savedEntity == null) {
+            throw new RuntimeException("Could not save tutor realtime voice thread");
+        }
+        return savedEntity;
+    }
+
+    private String buildRealtimeVoiceExtra(VisitorRequest visitorRequest, WorkgroupEntity workgroup,
+            String realtimeVoiceUid, String realtimeVoiceConfigJson) {
+        String base = buildWorkgroupExtra(visitorRequest, workgroup);
+        try {
+            ServiceSettingsResponseVisitor extra = StringUtils.hasText(base)
+                    ? JSON.parseObject(base, ServiceSettingsResponseVisitor.class)
+                    : new ServiceSettingsResponseVisitor();
+            if (extra == null) {
+                extra = new ServiceSettingsResponseVisitor();
+            }
+            extra.setRealtimeVoice(Boolean.TRUE);
+            extra.setRealtimeVoiceUid(realtimeVoiceUid);
+            extra.setRealtimeVoiceConfig(realtimeVoiceConfigJson);
+            extra.setRealtimeVoiceRecordingIncomplete(Boolean.FALSE);
+            return JSON.toJSONString(extra);
+        } catch (Exception e) {
+            throw new IllegalStateException("build realtime voice extra failed", e);
+        }
+    }
+
+    /**
+     * 创建调试模式实时语音 thread（规划 2026-12-23 §3.6）：type=ROBOT，归属系统组织，
+     * topic 带唯一 debug session UID，不参与任何标准 topic 复用，不接受转人工。
+     * caller 为申请票据的已认证操作者，以 visitor 身份写入 thread.user 供审计回查。
+     */
+    public ThreadEntity createRealtimeVoiceDebugThread(String debugOperatorUid, String debugOperatorNickname,
+            String debugOperatorAvatar, String model, String realtimeVoiceUid, String realtimeVoiceConfigJson,
+            String systemOrgUid) {
+        String topic = TopicUtils.formatOrgRobotLlmThreadTopic("realtime-voice-debug", debugOperatorUid,
+                realtimeVoiceUid);
+        String user = JSON.toJSONString(UserProtobuf.builder()
+                .uid(debugOperatorUid)
+                .nickname(debugOperatorNickname)
+                .avatar(debugOperatorAvatar)
+                .type(UserTypeEnum.VISITOR.name())
+                .build());
+        ServiceSettingsResponseVisitor extra = new ServiceSettingsResponseVisitor();
+        extra.setRealtimeVoice(Boolean.TRUE);
+        extra.setRealtimeVoiceUid(realtimeVoiceUid);
+        extra.setRealtimeVoiceConfig(realtimeVoiceConfigJson);
+        extra.setRealtimeVoiceRecordingIncomplete(Boolean.FALSE);
+
+        ThreadEntity thread = ThreadEntity.builder()
+                .uid(uidUtils.getUid())
+                .topic(topic)
+                .type(ThreadTypeEnum.ROBOT.name())
+                .userUid("realtime-voice-debug")
+                .user(user)
+                .channel(ChannelEnum.WEB.name())
+                .orgUid(systemOrgUid)
+                .extra(JSON.toJSONString(extra))
+                .build();
+        thread.setRoboting();
+        thread.setContent(model);
+        ThreadEntity savedEntity = threadRestService.save(thread);
+        if (savedEntity == null) {
+            throw new RuntimeException("Could not save realtime voice debug thread");
         }
         return savedEntity;
     }

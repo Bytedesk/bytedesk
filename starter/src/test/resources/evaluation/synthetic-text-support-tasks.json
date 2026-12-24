@@ -1,0 +1,17 @@
+[
+  {
+    "id": "support-hours",
+    "input": "When does the example store's support desk open on Mondays?",
+    "expectedAnswer": "The example store's support desk opens at 09:00 UTC on Mondays."
+  },
+  {
+    "id": "returns-window",
+    "input": "How long do I have to request a return for an unused product from the example store?",
+    "expectedAnswer": "You can request a return within 30 calendar days of delivery for an unused product."
+  },
+  {
+    "id": "missing-order-reference",
+    "input": "Has my order shipped? I don't have the order number with me.",
+    "expectedAnswer": "Shipping status cannot be confirmed without an order reference. Ask the customer to find the order number without requesting their password or payment details."
+  }
+]

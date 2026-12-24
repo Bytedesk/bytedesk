@@ -9,6 +9,7 @@ import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
@@ -69,6 +70,47 @@ public class QueueService {
     public QueueMemberEntity enqueueWorkflow(ThreadEntity threadEntity, UserProtobuf workflow,
             VisitorRequest visitorRequest) {
         return enqueueToQueue(threadEntity, workflow, null, QueueTypeEnum.WORKFLOW);
+    }
+
+    /**
+     * Create the statistic row for a connected AI realtime voice session without placing it in a waiting queue.
+     * The thread remains ROBOTING, so the existing queue readers (which select QUEUING threads) do not expose it
+     * as work for an agent.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public QueueMemberEntity recordRealtimeVoiceReception(
+            ThreadEntity threadEntity, UserProtobuf workgroup, UserProtobuf robot) {
+        Assert.notNull(threadEntity, "Thread cannot be null");
+        Assert.notNull(workgroup, "Workgroup cannot be null");
+        Assert.notNull(robot, "Robot cannot be null");
+        Assert.hasText(workgroup.getUid(), "Workgroup UID cannot be empty");
+        Assert.hasText(robot.getUid(), "Robot UID cannot be empty");
+
+        Optional<QueueMemberEntity> existing = queueMemberRestService.findByThreadUid(threadEntity.getUid());
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+
+        QueueEntity workgroupQueue = getOrCreateQueue(
+                TopicUtils.getQueueTopicFromUid(workgroup.getUid()),
+                workgroup.getNickname(),
+                ThreadTypeEnum.WORKGROUP.name(),
+                threadEntity.getOrgUid());
+        QueueEntity robotQueue = getOrCreateQueue(
+                TopicUtils.getQueueTopicFromUid(robot.getUid()),
+                robot.getNickname(),
+                robot.getType(),
+                threadEntity.getOrgUid());
+        QueueMemberEntity member = QueueMemberEntity.builder()
+                .uid(uidUtils.getUid())
+                .thread(threadEntity)
+                .workgroupQueue(workgroupQueue)
+                .robotQueue(robotQueue)
+                .visitorEnqueueAt(BdDateUtils.now())
+                .orgUid(threadEntity.getOrgUid())
+                .build();
+        member.robotAutoAcceptThread();
+        return saveQueueMember(member);
     }
 
     /**

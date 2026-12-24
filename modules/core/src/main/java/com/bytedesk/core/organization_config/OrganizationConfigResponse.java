@@ -73,4 +73,6 @@ public class OrganizationConfigResponse extends BaseResponse {
     /** 生效来源常量 */
     public static final String SOURCE_DB = "DB";
     public static final String SOURCE_SYSTEM = "SYSTEM";
+    /** 实时语音专用：组织未覆盖、平台级 SystemConfig 有覆盖值 */
+    public static final String SOURCE_PLATFORM = "PLATFORM";
 }

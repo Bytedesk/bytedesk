@@ -31,6 +31,10 @@ import com.bytedesk.core.constant.I18Consts;
 import com.bytedesk.core.enums.LevelEnum;
 import com.bytedesk.core.rbac.auth.AuthService;
 import com.bytedesk.core.rbac.user.UserEntity;
+import com.bytedesk.core.system_config.enums.SystemConfigKeyEnum;
+import com.bytedesk.core.system_config.realtime.RealtimeVoiceConfigResolver;
+import com.bytedesk.core.system_config.realtime.RealtimeVoiceWsUrlValidator;
+import com.bytedesk.core.system_config.utils.PlatformSecretUtils;
 import com.bytedesk.core.uid.UidUtils;
 
 import lombok.AllArgsConstructor;
@@ -63,6 +67,8 @@ public class OrganizationConfigRestService {
 
     private final Environment environment;
 
+    private final RealtimeVoiceConfigResolver realtimeVoiceConfigResolver;
+
     /**
      * 查询指定组织的全量配置清单：由 OrganizationConfigKeyEnum 合成 + DB 覆盖值叠加。
      * apiKey 类 key 脱敏返回。
@@ -70,22 +76,46 @@ public class OrganizationConfigRestService {
     public List<OrganizationConfigResponse> queryAll(String orgUid) {
         requireOrgAccess(orgUid);
         Map<String, String> overrides = getOverrideValues(orgUid);
+        // 实时语音 key 的「下一层」是平台 SystemConfig 覆盖，而非直接 properties
+        Map<String, String> platformOverrides = realtimeVoiceConfigResolver.platformOverrides();
 
         List<OrganizationConfigResponse> responses = new ArrayList<>();
         for (OrganizationConfigKeyEnum keyEnum : OrganizationConfigKeyEnum.values()) {
-            String defaultValue = getSystemDefaultValue(keyEnum);
+            boolean realtimeKey = isRealtimeKey(keyEnum);
+            String defaultValue = realtimeKey ? null : getSystemDefaultValue(keyEnum);
             String overrideValue = overrides.get(keyEnum.getKey());
             boolean overridden = StringUtils.hasText(overrideValue);
+
+            // 平台层：仅实时语音 key 且组织未覆盖时介入
+            String platformValue = realtimeKey && !overridden ? platformOverrides.get(keyEnum.getKey()) : null;
+            boolean platformApplied = StringUtils.hasText(platformValue);
+            if (platformApplied) {
+                defaultValue = platformValue;
+            }
+
             String effectiveValue = overridden ? overrideValue : defaultValue;
             String source = overridden
                     ? OrganizationConfigResponse.SOURCE_DB
-                    : OrganizationConfigResponse.SOURCE_SYSTEM;
+                    : (platformApplied ? OrganizationConfigResponse.SOURCE_PLATFORM
+                            : (realtimeKey ? realtimeStaticSource(keyEnum) : OrganizationConfigResponse.SOURCE_SYSTEM));
+            // 实时语音 key 无平台覆盖时，默认值仍需展示静态层（properties/内置文案）
+            if (realtimeKey && !overridden && !platformApplied) {
+                defaultValue = realtimeStaticDefault(keyEnum);
+                effectiveValue = defaultValue;
+            }
 
             boolean sensitive = isSensitiveKey(keyEnum.getKey());
             if (sensitive) {
-                defaultValue = maskApiKey(defaultValue);
-                overrideValue = maskApiKey(overrideValue);
-                effectiveValue = maskApiKey(effectiveValue);
+                // 实时语音 key 存的是密文，需先解密再掩码；解密失败不回显任何片段
+                if (realtimeKey) {
+                    defaultValue = maskDecrypted(defaultValue);
+                    overrideValue = maskDecrypted(overrideValue);
+                    effectiveValue = maskDecrypted(effectiveValue);
+                } else {
+                    defaultValue = maskApiKey(defaultValue);
+                    overrideValue = maskApiKey(overrideValue);
+                    effectiveValue = maskApiKey(effectiveValue);
+                }
             }
 
             responses.add(OrganizationConfigResponse.builder()
@@ -135,16 +165,26 @@ public class OrganizationConfigRestService {
 
             if (StringUtils.hasText(value)) {
                 validateValueType(keyEnum, value);
+                validateRealtimeWsUrl(keyEnum, value);
+                String storedValue = value;
+                if (isRealtimeApiKey(keyEnum)) {
+                    // 实时语音组织 key 必须真正加密成功；加密器缺失时拒绝保存（fail closed）
+                    storedValue = PlatformSecretUtils.encrypt(value);
+                    if (!PlatformSecretUtils.isEncrypted(storedValue)) {
+                        throw new IllegalStateException(
+                                "cannot encrypt realtime api key: JASYPT_ENCRYPTOR_PASSWORD is not configured");
+                    }
+                }
 
                 if (existing.isPresent()) {
                     OrganizationConfigEntity entity = existing.get();
-                    entity.setConfigValue(value);
+                    entity.setConfigValue(storedValue);
                     organizationConfigRepository.save(entity);
                 } else {
                     OrganizationConfigEntity entity = OrganizationConfigEntity.builder()
                             .uid(uidUtils.getUid())
                             .configKey(key)
-                            .configValue(value)
+                            .configValue(storedValue)
                             .valueType(keyEnum.getValueType())
                             .configGroup(keyEnum.getGroup())
                             .displayName(keyEnum.getDisplayName())
@@ -229,6 +269,10 @@ public class OrganizationConfigRestService {
      */
     private String getSystemDefaultValue(OrganizationConfigKeyEnum keyEnum) {
         if (keyEnum == null) {
+            return null;
+        }
+        // 实时语音 key 的默认值/来源由平台层 + resolver 接管，见 queryAll
+        if (isRealtimeKey(keyEnum)) {
             return null;
         }
         switch (keyEnum) {
@@ -338,6 +382,52 @@ public class OrganizationConfigRestService {
      */
     static boolean isSensitiveKey(String key) {
         return key != null && key.endsWith(".apiKey");
+    }
+
+    /** 实时语音分组 key（两级共享 key 字符串，解析链含平台层） */
+    static boolean isRealtimeKey(OrganizationConfigKeyEnum keyEnum) {
+        return keyEnum != null && "AI_TTS_REALTIME".equals(keyEnum.getGroup());
+    }
+
+    /** 实时语音 API Key：组织级强制加密 */
+    static boolean isRealtimeApiKey(OrganizationConfigKeyEnum keyEnum) {
+        return OrganizationConfigKeyEnum.AI_TTS_REALTIME_API_KEY.equals(keyEnum);
+    }
+
+    /** 实时语音 key 的静态层默认值（走 resolver，与平台 SystemConfig 清单一致） */
+    private String realtimeStaticDefault(OrganizationConfigKeyEnum keyEnum) {
+        return realtimeVoiceConfigResolver.platformStaticDefault(SystemConfigKeyEnum.fromKey(keyEnum.getKey()));
+    }
+
+    /** 实时语音 key 的静态层来源：有静态默认值即 SYSTEM；API Key 无静态回显时仍标记 SYSTEM（可能存在 properties key） */
+    private String realtimeStaticSource(OrganizationConfigKeyEnum keyEnum) {
+        return OrganizationConfigResponse.SOURCE_SYSTEM;
+    }
+
+    /** 实时语音密文：解密后按现有规则掩码；解密失败或非密文返回 null，不泄露任何片段 */
+    private String maskDecrypted(String stored) {
+        if (!StringUtils.hasText(stored)) {
+            return null;
+        }
+        if (!PlatformSecretUtils.isEncrypted(stored)) {
+            return null;
+        }
+        String plain = PlatformSecretUtils.decrypt(stored);
+        if (!StringUtils.hasText(plain) || PlatformSecretUtils.isEncrypted(plain)) {
+            return null;
+        }
+        return maskApiKey(plain);
+    }
+
+    /** 实时语音上游地址校验：wss + host allowlist（与平台级共用同一校验器） */
+    private void validateRealtimeWsUrl(OrganizationConfigKeyEnum keyEnum, String value) {
+        if (!OrganizationConfigKeyEnum.AI_TTS_REALTIME_WS_URL.equals(keyEnum)) {
+            return;
+        }
+        String error = RealtimeVoiceWsUrlValidator.validate(value, realtimeVoiceConfigResolver.allowedHosts());
+        if (error != null) {
+            throw new IllegalArgumentException("invalid value for key " + keyEnum.getKey() + ": " + error);
+        }
     }
 
     /**

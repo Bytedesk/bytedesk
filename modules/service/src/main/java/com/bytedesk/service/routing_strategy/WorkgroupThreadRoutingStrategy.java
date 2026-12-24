@@ -78,6 +78,7 @@ import com.bytedesk.service.workgroup.WorkgroupRestService;
 import com.bytedesk.service.workgroup_settings.WorkgroupSettingsEntity;
 import com.bytedesk.service.message_leave_settings.MessageLeaveSettingsEntity;
 import com.bytedesk.core.thread.enums.ThreadTypeEnum;
+import com.bytedesk.kbase.settings_service.ServiceSettingsResponseVisitor;
 import com.bytedesk.core.thread.ThreadEntity;
 import com.bytedesk.core.thread.ThreadContent;
 import com.bytedesk.core.thread.enums.ThreadTransferStatusEnum;
@@ -192,9 +193,15 @@ public class WorkgroupThreadRoutingStrategy extends AbstractThreadRoutingStrateg
         // 2. 生成会话主题并检查现有会话
         log.debug("步骤2: 开始处理线程创建或获取");
         String visitorUidForTopic = resolveVisitorUidForThreadTopic(visitorRequest);
-        String topic = TopicUtils.formatOrgWorkgroupThreadTopic(workgroup.getUid(), visitorUidForTopic);
-        log.debug("生成工作组线程主题: {}", topic);
-        ThreadEntity thread = getOrCreateWorkgroupThread(visitorRequest, workgroup, topic);
+        ThreadEntity thread;
+        if (StringUtils.hasText(visitorRequest.getRealtimeVoiceThreadUid())) {
+            // AI 实时语音转人工：不按标准 topic 查找，而是校验访客回传的实时语音 thread 后复用（规划 2026-12-23 §3.3）
+            thread = resolveRealtimeVoiceHandoffThread(visitorRequest, workgroup, callType);
+        } else {
+            String topic = TopicUtils.formatOrgWorkgroupThreadTopic(workgroup.getUid(), visitorUidForTopic);
+            log.debug("生成工作组线程主题: {}", topic);
+            thread = getOrCreateWorkgroupThread(visitorRequest, workgroup, topic);
+        }
         log.info("步骤2完成: 线程处理完成 - threadUid: {}, 状态: {}, 是否新建: {}",
                 thread.getUid(), thread.getStatus(), thread.isNew());
 
@@ -261,6 +268,88 @@ public class WorkgroupThreadRoutingStrategy extends AbstractThreadRoutingStrateg
         // 创建新会话
         log.debug("未找到现有工作组线程，开始创建新线程");
         return visitorThreadService.createWorkgroupThread(visitorRequest, workgroup, topic);
+    }
+
+    /**
+     * AI 实时语音转人工（规划 2026-12-23 §3.3 第 2 点）：校验访客回传的实时语音 thread 并复用。
+     * 仅在 callType=WEBRTC 且 forceAgent=true 时接受；服务端逐项校验归属，任一不匹配明确拒绝，
+     * 不退回标准 topic、不新建第二个会话。
+     */
+    private ThreadEntity resolveRealtimeVoiceHandoffThread(VisitorRequest visitorRequest, WorkgroupEntity workgroup,
+            VisitorCallTypeEnum callType) {
+        String threadUid = visitorRequest.getRealtimeVoiceThreadUid().trim();
+        if (callType != VisitorCallTypeEnum.WEBRTC || !Boolean.TRUE.equals(visitorRequest.getForceAgent())) {
+            log.warn("realtimeVoiceThreadUid rejected: requires callType=WEBRTC and forceAgent=true - threadUid: {}",
+                    threadUid);
+            throw new IllegalArgumentException("realtimeVoiceThreadUid is only allowed for webrtc force-agent transfer");
+        }
+        Optional<ThreadEntity> threadOptional = threadRestService.findByUid(threadUid);
+        if (threadOptional.isEmpty()) {
+            throw new IllegalArgumentException("realtime voice thread not found: " + threadUid);
+        }
+        ThreadEntity thread = threadOptional.get();
+        if (thread.isDeleted() || !ThreadTypeEnum.WORKGROUP.name().equals(thread.getType())) {
+            throw new IllegalArgumentException("realtime voice thread is not an active workgroup thread: " + threadUid);
+        }
+        if (!workgroup.getOrgUid().equals(thread.getOrgUid())) {
+            throw new IllegalArgumentException("realtime voice thread does not belong to org: " + threadUid);
+        }
+        ServiceSettingsResponseVisitor extra = parseRealtimeVoiceExtra(thread);
+        if (extra == null || !Boolean.TRUE.equals(extra.getRealtimeVoice())) {
+            throw new IllegalArgumentException("thread is not a realtime voice thread: " + threadUid);
+        }
+        String workgroupUidFromTopic = TopicUtils.getWorkgroupUidFromThreadTopic(thread.getTopic());
+        if (StringUtils.hasText(workgroupUidFromTopic) && !workgroup.getUid().equals(workgroupUidFromTopic)) {
+            throw new IllegalArgumentException("realtime voice thread does not belong to workgroup: " + threadUid);
+        }
+        // 匿名访客模型下 visitorUid 不是强凭证：此处校验的是"请求方声明的访客与 thread 创建时一致"，
+        // 任一侧缺失即拒绝，不因缺信息而放行。防冒用不在本层承诺范围（见规划 §3.4）。
+        String threadVisitorUid = resolveVisitorUidFromThread(thread);
+        String requestVisitorUid = resolveVisitorUidForThreadTopic(visitorRequest);
+        if (!StringUtils.hasText(threadVisitorUid) || !StringUtils.hasText(requestVisitorUid)) {
+            throw new IllegalArgumentException(
+                    "realtime voice handoff requires visitor identity on both thread and request: " + threadUid);
+        }
+        if (!threadVisitorUid.equals(requestVisitorUid)) {
+            throw new IllegalArgumentException("realtime voice thread visitor mismatch: " + threadUid);
+        }
+        if (!thread.isRoboting()) {
+            throw new IllegalArgumentException(
+                    "realtime voice thread is not in roboting state for transfer: " + thread.getUid()
+                            + ", status=" + thread.getStatus());
+        }
+        log.info("realtime voice handoff thread validated - threadUid: {}, workgroupUid: {}", thread.getUid(),
+                workgroup.getUid());
+        return thread;
+    }
+
+    private ServiceSettingsResponseVisitor parseRealtimeVoiceExtra(ThreadEntity thread) {
+        if (thread == null || !StringUtils.hasText(thread.getExtra())) {
+            return null;
+        }
+        try {
+            return JSON.parseObject(thread.getExtra(), ServiceSettingsResponseVisitor.class);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 从 thread.user（访客 protobuf JSON）解析访客 UID */
+    /**
+     * 从 thread.user（VisitorProtobuf JSON）解析访客标识：优先 visitorUid，缺失时退回 uid。
+     * 实时语音 thread 创建时两者均写入同一个值。
+     */
+    private String resolveVisitorUidFromThread(ThreadEntity thread) {
+        if (thread == null || !StringUtils.hasText(thread.getUser())) {
+            return null;
+        }
+        try {
+            JSONObject user = JSON.parseObject(thread.getUser());
+            String visitorUid = user.getString("visitorUid");
+            return StringUtils.hasText(visitorUid) ? visitorUid : user.getString("uid");
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /**

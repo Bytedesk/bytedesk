@@ -34,12 +34,27 @@
 core-custom / core-organization / core-admin / core-jwt / core-testing / core-booking /
 socket / upload / minio / preview / kbase / ip / push / sms / watermark /
 call-freeswitch / call-mrcp / webrtc / redis / oauth / logging /
-jpa / web / actuator / springdoc / mq / mail / quartz / multipart /
+jpa / web / template / actuator / springdoc / jasypt / mq / mail / quartz / multipart /
 ai-models / ai-neo4j / ai-zhipuai / ai-aliyun-dashscope / ai-aliyun-openai / ai-deepseek / ai-ollama / ai-providers / ai-observation / ai-asr-tts / ai-searxng / ai-mcp / ai-skills /
 elasticsearch / flowable / batch / thirdparty-aliyun / thirdparty-tencent / thirdparty-wechat / thirdparty-douyin / translate / docker-compose / etcd
 
 prod 另有：datasource.properties（单文件）、liangshibao.properties（客户项目）
 noai/open 无：ai-deepseek.properties（该 profile 无 DeepSeek 键，属真实状态）
+
+## 入口文件 application.properties 的职责边界
+
+`application.properties` 只保留「与 profile 无关、且必须在加载 profile 之前生效」的入口配置：
+应用标识 / 端口 / 虚拟线程（`spring.application.name` / `application.title` / `application.version` / `server.port` /
+`spring.threads.virtual.enabled`）与 `spring.profiles.active`。原 Spring Boot 通用配置已按主题下沉到各 profile 目录，跨 profile 同名同义：
+
+| 原位置（application.properties） | 现主题文件 | 内容 |
+| --- | --- | --- |
+| freemarker / thymeleaf 段 | template | spring.freemarker.* / spring.thymeleaf.view-names |
+| 编码 / 国际化 / JSON / 时区 段 | web | spring.config.encoding / spring.servlet.encoding.* / spring.messages.* / spring.web.locale* / Jackson 注释项 |
+| Observability 段 | actuator | management.opentelemetry.enabled / management.otlp.metrics.export.enabled（各 profile 已有同义键，入口处的冗余副本已删除） |
+| spring.autoconfigure.exclude | actuator | ES VectorStore 自动配置排除（原仅 prod 生效，现四个 profile 一致生效） |
+| spring.ai.session.repository.jdbc.initialize-schema | ai-models | Spring AI Session 表由 Liquibase 管理 |
+| Secrets Encryption - Jasypt 段 | jasypt | ENC(...) 解密参数说明（bytedesk.security.jasypt.*，默认值在 JasyptSupportProperties；密码走 JASYPT_ENCRYPTOR_PASSWORD） |
 
 ## 历史对照（旧编号 → 新主题）
 
